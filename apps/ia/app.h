@@ -2,11 +2,12 @@
 #define IA_APP_H
 
 #include <escher.h>
+#include "../shared/expression_field_delegate_app.h"
 #include "family_list_controller.h"
 
 namespace Ia {
 
-class App : public ::App {
+class App : public Shared::ExpressionFieldDelegateApp {
 public:
   class Descriptor : public ::App::Descriptor {
   public:

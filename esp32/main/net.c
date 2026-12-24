@@ -1,0 +1,296 @@
+/* Réseau de la calculatrice IA : Wi-Fi, réglages enregistrés (NVS) et requêtes à Gemini.
+ * Tout ce qui prend du temps (connexion, requête HTTPS) tourne dans des tâches de fond :
+ * Upsilon ne fait que lancer une action puis consulter son état. */
+#include <string.h>
+#include <stdio.h>
+#include "hal.h"
+#include "net.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/event_groups.h"
+#include "esp_wifi.h"
+#include "esp_event.h"
+#include "esp_netif.h"
+#include "esp_log.h"
+#include "esp_heap_caps.h"
+#include "esp_http_client.h"
+#include "esp_crt_bundle.h"
+#include "nvs_flash.h"
+#include "nvs.h"
+#include "cJSON.h"
+
+static const char *TAG = "net";
+
+/* ---------- Réglages enregistrés ---------- */
+static char s_ssid[33], s_pass[65], s_key[128], s_model[64] = "gemini-flash-latest";
+
+static void nvs_get(nvs_handle_t h, const char *k, char *dst, size_t n)
+{
+    size_t len = n;
+    if (nvs_get_str(h, k, dst, &len) != ESP_OK) { /* garde la valeur par défaut */ }
+}
+static void load_settings(void)
+{
+    nvs_handle_t h;
+    if (nvs_open("calc_ia", NVS_READONLY, &h) != ESP_OK) return;
+    nvs_get(h, "ssid", s_ssid, sizeof s_ssid);
+    nvs_get(h, "pass", s_pass, sizeof s_pass);
+    nvs_get(h, "key", s_key, sizeof s_key);
+    nvs_get(h, "model", s_model, sizeof s_model);
+    nvs_close(h);
+}
+static void save_setting(const char *k, const char *v)
+{
+    nvs_handle_t h;
+    if (nvs_open("calc_ia", NVS_READWRITE, &h) != ESP_OK) return;
+    nvs_set_str(h, k, v);
+    nvs_commit(h);
+    nvs_close(h);
+}
+
+/* ---------- Wi-Fi ---------- */
+static bool s_wifi_started = false;
+static volatile int s_status = HAL_WIFI_OFF;
+static int s_retries = 0;
+
+static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
+{
+    if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        wifi_event_sta_disconnected_t *d = data;
+        if (s_status == HAL_WIFI_OFF) return;
+        if (s_retries++ < 5) {
+            s_status = HAL_WIFI_CONNECTING;
+            esp_wifi_connect();
+        } else {
+            ESP_LOGW(TAG, "connexion à « %s » impossible (raison %d)", s_ssid, d->reason);
+            s_status = HAL_WIFI_FAILED;
+        }
+    } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
+        s_retries = 0;
+        s_status = HAL_WIFI_CONNECTED;
+        ESP_LOGI(TAG, "connecté à « %s »", s_ssid);
+    }
+}
+
+static void wifi_start(void)
+{
+    if (s_wifi_started) return;
+    esp_netif_init();
+    esp_event_loop_create_default();
+    esp_netif_create_default_wifi_sta();
+    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+    if (esp_wifi_init(&cfg) != ESP_OK) { ESP_LOGE(TAG, "esp_wifi_init a échoué"); return; }
+    esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi_event, NULL);
+    esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_wifi_event, NULL);
+    esp_wifi_set_storage(WIFI_STORAGE_RAM);
+    esp_wifi_set_mode(WIFI_MODE_STA);
+    esp_wifi_start();
+    esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
+    s_wifi_started = true;
+}
+
+static void wifi_connect_saved(void)
+{
+    if (!s_ssid[0]) return;
+    wifi_start();
+    if (!s_wifi_started) return;
+    wifi_config_t wc = { 0 };
+    strncpy((char *)wc.sta.ssid, s_ssid, sizeof wc.sta.ssid);
+    strncpy((char *)wc.sta.password, s_pass, sizeof wc.sta.password);
+    wc.sta.threshold.authmode = s_pass[0] ? WIFI_AUTH_WEP : WIFI_AUTH_OPEN;
+    esp_wifi_disconnect();
+    esp_wifi_set_config(WIFI_IF_STA, &wc);
+    s_retries = 0;
+    s_status = HAL_WIFI_CONNECTING;
+    esp_wifi_connect();
+}
+
+void net_init(void)
+{
+    esp_err_t e = nvs_flash_init();
+    if (e == ESP_ERR_NVS_NO_FREE_PAGES || e == ESP_ERR_NVS_NEW_VERSION_FOUND) { nvs_flash_erase(); nvs_flash_init(); }
+    load_settings();
+    ESP_LOGI(TAG, "réglages : Wi-Fi « %s », clé IA %s, modèle %s", s_ssid, s_key[0] ? "présente" : "absente", s_model);
+    if (s_ssid[0]) wifi_connect_saved();   // reconnexion automatique au démarrage
+}
+
+int hal_wifi_scan(hal_wifi_network_t *out, int max)
+{
+    wifi_start();
+    if (!s_wifi_started) return 0;
+    if (s_status == HAL_WIFI_CONNECTING) { esp_wifi_disconnect(); s_status = HAL_WIFI_OFF; }
+    wifi_scan_config_t sc = { .show_hidden = false };
+    if (esp_wifi_scan_start(&sc, true) != ESP_OK) return 0;
+    uint16_t n = 0;
+    esp_wifi_scan_get_ap_num(&n);
+    wifi_ap_record_t *recs = heap_caps_calloc(n ? n : 1, sizeof *recs, MALLOC_CAP_SPIRAM);
+    if (!recs) return 0;
+    esp_wifi_scan_get_ap_records(&n, recs);
+    int count = 0;
+    for (int i = 0; i < n && count < max; i++) {   // déjà triés par puissance ; on retire les doublons
+        if (!recs[i].ssid[0]) continue;
+        bool dup = false;
+        for (int j = 0; j < count; j++) if (!strcmp(out[j].ssid, (char *)recs[i].ssid)) dup = true;
+        if (dup) continue;
+        strncpy(out[count].ssid, (char *)recs[i].ssid, sizeof out[count].ssid - 1);
+        out[count].ssid[sizeof out[count].ssid - 1] = 0;
+        out[count].rssi = recs[i].rssi;
+        out[count].secure = recs[i].authmode != WIFI_AUTH_OPEN;
+        count++;
+    }
+    heap_caps_free(recs);
+    if (s_ssid[0] && s_status != HAL_WIFI_CONNECTED) wifi_connect_saved();
+    return count;
+}
+
+void hal_wifi_connect(const char *ssid, const char *password)
+{
+    strncpy(s_ssid, ssid, sizeof s_ssid - 1);
+    strncpy(s_pass, password ? password : "", sizeof s_pass - 1);
+    save_setting("ssid", s_ssid);
+    save_setting("pass", s_pass);
+    wifi_connect_saved();
+}
+
+int hal_wifi_status(void) { return s_status; }
+const char *hal_wifi_ssid(void) { return s_ssid; }
+
+/* ---------- Réglages envoyés par le PC (ligne « NOM=valeur ») ---------- */
+void net_config_line(const char *line)
+{
+    if (!strncmp(line, "CLE=", 4)) {
+        strncpy(s_key, line + 4, sizeof s_key - 1); save_setting("key", s_key);
+        ESP_LOGI(TAG, "clé IA enregistrée (%d caractères)", (int)strlen(s_key));
+    } else if (!strncmp(line, "MODELE=", 7)) {
+        strncpy(s_model, line + 7, sizeof s_model - 1); save_setting("model", s_model);
+        ESP_LOGI(TAG, "modèle IA : %s", s_model);
+    } else if (!strncmp(line, "WIFI=", 5)) {   // WIFI=nom<TAB>mot de passe
+        char ssid[33] = { 0 }; const char *tab = strchr(line + 5, '\t');
+        size_t n = tab ? (size_t)(tab - (line + 5)) : strlen(line + 5);
+        memcpy(ssid, line + 5, n < 32 ? n : 32);
+        hal_wifi_connect(ssid, tab ? tab + 1 : "");
+        ESP_LOGI(TAG, "Wi-Fi réglé depuis le PC : « %s »", ssid);
+    }
+}
+
+bool hal_ai_has_key(void) { return s_key[0] != 0; }
+
+/* ---------- Requête à Gemini ---------- */
+#define RESP_MAX (48 * 1024)
+#define RESULT_MAX (16 * 1024)
+static volatile int s_ai_state = HAL_AI_IDLE;
+static char *s_prompt;     // en PSRAM
+static char *s_result;     // en PSRAM : texte de la réponse ou message d'erreur
+static char *s_resp;
+static int s_resp_len;
+
+static const char *SYSTEM_PROMPT =
+    "Tu es l'assistant d'une calculatrice scientifique (écran de 320x240 pixels, peu de place). "
+    "Réponds en français. Résous l'exercice demandé étape par étape, de façon concise : "
+    "une étape par ligne, au maximum une quinzaine de lignes, puis une dernière ligne qui commence par "
+    "« Résultat : ». N'utilise ni LaTeX, ni Markdown, ni astérisques. Écris les maths en texte simple "
+    "avec ces notations : x^2, sqrt(x), exp(x), ln(x), int(f(x),x,a,b), d/dx, pi, inf, *, /, ( ).";
+
+static esp_err_t on_http(esp_http_client_event_t *ev)
+{
+    if (ev->event_id == HTTP_EVENT_ON_DATA && s_resp) {
+        int n = ev->data_len;
+        if (s_resp_len + n > RESP_MAX - 1) n = RESP_MAX - 1 - s_resp_len;
+        if (n > 0) { memcpy(s_resp + s_resp_len, ev->data, n); s_resp_len += n; }
+    }
+    return ESP_OK;
+}
+
+static void set_result(const char *txt)
+{
+    strncpy(s_result, txt, RESULT_MAX - 1);
+    s_result[RESULT_MAX - 1] = 0;
+}
+
+static void ai_task(void *arg)
+{
+    s_resp = heap_caps_malloc(RESP_MAX, MALLOC_CAP_SPIRAM);
+    s_resp_len = 0;
+    char *body = NULL;
+    int state = HAL_AI_ERROR;
+    if (!s_resp) { set_result("Mémoire insuffisante."); goto end; }
+
+    cJSON *root = cJSON_CreateObject();
+    cJSON *sys = cJSON_AddObjectToObject(root, "systemInstruction");
+    cJSON *sp = cJSON_AddArrayToObject(sys, "parts");
+    cJSON *spt = cJSON_CreateObject(); cJSON_AddStringToObject(spt, "text", SYSTEM_PROMPT); cJSON_AddItemToArray(sp, spt);
+    cJSON *contents = cJSON_AddArrayToObject(root, "contents");
+    cJSON *msg = cJSON_CreateObject(); cJSON_AddStringToObject(msg, "role", "user");
+    cJSON *parts = cJSON_AddArrayToObject(msg, "parts");
+    cJSON *pt = cJSON_CreateObject(); cJSON_AddStringToObject(pt, "text", s_prompt); cJSON_AddItemToArray(parts, pt);
+    cJSON_AddItemToArray(contents, msg);
+    cJSON *gen = cJSON_AddObjectToObject(root, "generationConfig");
+    cJSON_AddNumberToObject(gen, "maxOutputTokens", 4096);
+    body = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+
+    char url[192];
+    snprintf(url, sizeof url, "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent", s_model);
+    esp_http_client_config_t cfg = { .url = url, .method = HTTP_METHOD_POST, .event_handler = on_http,
+                                     .crt_bundle_attach = esp_crt_bundle_attach, .timeout_ms = 60000,
+                                     .buffer_size = 4096, .buffer_size_tx = 2048 };
+    esp_http_client_handle_t c = esp_http_client_init(&cfg);
+    esp_http_client_set_header(c, "Content-Type", "application/json");
+    esp_http_client_set_header(c, "x-goog-api-key", s_key);
+    esp_http_client_set_post_field(c, body, strlen(body));
+    ESP_LOGI(TAG, "requête IA (%d octets) vers %s", (int)strlen(body), s_model);
+    esp_err_t err = esp_http_client_perform(c);
+    int code = esp_http_client_get_status_code(c);
+    esp_http_client_cleanup(c);
+    s_resp[s_resp_len] = 0;
+    ESP_LOGI(TAG, "réponse HTTP %d, %d octets", code, s_resp_len);
+
+    if (err != ESP_OK) { set_result("Pas de réponse du serveur. Vérifie le Wi-Fi."); goto end; }
+    cJSON *r = cJSON_Parse(s_resp);
+    if (code != 200) {
+        const cJSON *m = r ? cJSON_GetObjectItem(cJSON_GetObjectItem(r, "error"), "message") : NULL;
+        char tmp[300];
+        snprintf(tmp, sizeof tmp, "Erreur %d du service IA%s%s", code, cJSON_IsString(m) ? " : " : ".",
+                 cJSON_IsString(m) ? m->valuestring : "");
+        set_result(tmp);
+        cJSON_Delete(r);
+        goto end;
+    }
+    const cJSON *cand = r ? cJSON_GetArrayItem(cJSON_GetObjectItem(r, "candidates"), 0) : NULL;
+    const cJSON *ps = cand ? cJSON_GetObjectItem(cJSON_GetObjectItem(cand, "content"), "parts") : NULL;
+    s_result[0] = 0;
+    const cJSON *p;
+    cJSON_ArrayForEach(p, ps) {
+        if (cJSON_IsTrue(cJSON_GetObjectItem(p, "thought"))) continue;   // réflexion interne du modèle
+        const cJSON *t = cJSON_GetObjectItem(p, "text");
+        if (cJSON_IsString(t)) strncat(s_result, t->valuestring, RESULT_MAX - 1 - strlen(s_result));
+    }
+    cJSON_Delete(r);
+    if (!s_result[0]) set_result("Réponse vide du service IA.");
+    else state = HAL_AI_DONE;
+
+end:
+    if (body) cJSON_free(body);
+    heap_caps_free(s_resp); s_resp = NULL;
+    s_ai_state = state;
+    vTaskDelete(NULL);
+}
+
+int hal_ai_request(const char *prompt)
+{
+    if (s_ai_state == HAL_AI_RUNNING) return -1;
+    if (!s_prompt) s_prompt = heap_caps_malloc(4096, MALLOC_CAP_SPIRAM);
+    if (!s_result) s_result = heap_caps_malloc(RESULT_MAX, MALLOC_CAP_SPIRAM);
+    if (!s_prompt || !s_result) return -1;
+    if (!s_key[0]) { set_result("Aucune clé IA. Envoie-la depuis le PC avec cle_ia.bat."); s_ai_state = HAL_AI_ERROR; return 0; }
+    if (s_status != HAL_WIFI_CONNECTED) { set_result("Pas de Wi-Fi. Connecte-toi dans Paramètres > Wi-Fi."); s_ai_state = HAL_AI_ERROR; return 0; }
+    strncpy(s_prompt, prompt, 4095); s_prompt[4095] = 0;
+    s_ai_state = HAL_AI_RUNNING;
+    if (xTaskCreatePinnedToCore(ai_task, "ia", 10240, NULL, 4, NULL, 0) != pdPASS) {
+        set_result("Impossible de lancer la requête."); s_ai_state = HAL_AI_ERROR;
+    }
+    return 0;
+}
+
+int hal_ai_state(void) { return s_ai_state; }
+const char *hal_ai_result(void) { return s_result ? s_result : ""; }

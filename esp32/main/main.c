@@ -7,7 +7,7 @@
 #include "esp_timer.h"
 #include <stdlib.h>
 
-void hal_init(void);
+void calc_hal_init(void);
 void hal_backlight_set(unsigned char);
 unsigned char hal_backlight_get(void);
 void upsilon_main(void);   // ion/src/simulator/esp32/main.cpp
@@ -25,7 +25,7 @@ static void upsilon_task(void *arg)
 void app_main(void)
 {
     ESP_LOGI("main", "Calculatrice IA : démarrage d'Upsilon");
-    hal_init();
+    calc_hal_init();
     // Pile de 256 Ko en PSRAM (la RAM interne est trop juste pour la récursivité de Poincaré)
     static StaticTask_t tcb;
     const uint32_t STACK = 256 * 1024;

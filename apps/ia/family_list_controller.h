@@ -11,7 +11,7 @@ namespace Ia {
 /* Premier écran de l'application : la liste des familles de calcul. */
 class FamilyListController : public ViewController, public SimpleListViewDataSource, public SelectableTableViewDataSource {
 public:
-  FamilyListController(Responder * parentResponder);
+  FamilyListController(Responder * parentResponder, InputEventHandlerDelegate * inputEventHandlerDelegate, LayoutFieldDelegate * layoutFieldDelegate);
   const char * title() override;
   View * view() override { return &m_tableView; }
   void didBecomeFirstResponder() override;

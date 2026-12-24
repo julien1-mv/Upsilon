@@ -7,6 +7,7 @@
  * Commandes PC -> carte (1 ou 2 octets) :
  *   'P'        : présence (envoyé chaque seconde par le programme du PC)
  *   'R'        : renvoyer l'écran complet
+ *   0x01 ... '\n' : ligne de réglage (clé IA, modèle, Wi-Fi), voir net.c
  *   'K', index : touche NumWorks enfoncée     'U', index : touche relâchée
  * Le texte du journal passe sur la même liaison : le programme du PC le reconnaît
  * parce qu'il ne commence pas par l'en-tête A5 5A 55 50. */
@@ -17,6 +18,7 @@
 #include "driver/usb_serial_jtag_vfs.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "net.h"
 
 static bool ready = false;
 static volatile bool want_full = true;
@@ -85,6 +87,7 @@ uint64_t mirror_keys(void)
 {
     if (!ready) return 0;
     static int pending = 0;   // commande 'K' ou 'U' qui attend son index
+    static char line[200]; static int line_len = -1;   // -1 : pas de ligne de réglage en cours
     uint8_t buf[64];
     int n;
     while ((n = usb_serial_jtag_read_bytes(buf, sizeof(buf), 0)) > 0) {
@@ -93,6 +96,12 @@ uint64_t mirror_keys(void)
         viewer_until = now + 3000000;
         for (int i = 0; i < n; i++) {
             uint8_t b = buf[i];
+            if (line_len >= 0) {
+                if (b == '\n') { line[line_len] = 0; net_config_line(line); line_len = -1; }
+                else if (b != '\r' && line_len < (int)sizeof(line) - 1) line[line_len++] = b;
+                continue;
+            }
+            if (b == 0x01) { line_len = 0; continue; }
             if (pending) {
                 if (b < 64) {
                     if (pending == 'K') pc_keys |= 1ULL << b; else pc_keys &= ~(1ULL << b);

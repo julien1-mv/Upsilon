@@ -44,6 +44,9 @@ MainController::MainController(Responder * parentResponder, InputEventHandlerDel
   m_aboutController(this),
   m_preferencesController(this),
   m_externalController(this)
+#ifdef ESP32_CALC
+  , m_wifiController(this, inputEventHandlerDelegate)
+#endif
 {
   for (int i = 0; i < k_numberOfSimpleChevronCells; i++) {
     m_cells[i].setMessageFont(KDFont::LargeFont);
@@ -72,6 +75,15 @@ bool MainController::handleEvent(Ion::Events::Event event) {
       }
       return false;
     }
+#ifdef ESP32_CALC
+    if (model()->childAtIndex(selectedRow())->label() == I18n::Message::WifiSettings) {
+      if (event == Ion::Events::OK || event == Ion::Events::EXE || event == Ion::Events::Right) {
+        stackController()->push(&m_wifiController);
+        return true;
+      }
+      return false;
+    }
+#endif
     if (model()->childAtIndex(selectedRow())->label() == I18n::Message::Language || model()->childAtIndex(selectedRow())->label() == I18n::Message::Country) {
       if (event == Ion::Events::OK || event == Ion::Events::EXE || event == Ion::Events::Right) {
         m_localizationController.setMode(model()->childAtIndex(selectedRow())->label() == I18n::Message::Language ? LocalizationController::Mode::Language : LocalizationController::Mode::Country);

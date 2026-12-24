@@ -27,8 +27,8 @@ App::Descriptor * App::Snapshot::descriptor() {
 }
 
 App::App(Snapshot * snapshot) :
-  ::App(snapshot, &m_stackViewController),
-  m_familyListController(&m_stackViewController),
+  ExpressionFieldDelegateApp(snapshot, &m_stackViewController),
+  m_familyListController(&m_stackViewController, this, this),
   m_stackViewController(&m_modalViewController, &m_familyListController)
 {
 }

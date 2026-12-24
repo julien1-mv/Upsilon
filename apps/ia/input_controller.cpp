@@ -2,56 +2,105 @@
 #include "families.h"
 #include <apps/i18n.h>
 #include <escher/palette.h>
+#include <string.h>
+#include <stdio.h>
 
 namespace Ia {
 
-InputController::ContentView::ContentView() :
-  m_requestView(KDFont::LargeFont, (I18n::Message)0, 0.5f, 0.5f, Palette::PrimaryText, Palette::BackgroundApps),
-  m_infoView(KDFont::SmallFont, I18n::Message::IaInputComingSoon, 0.5f, 0.5f, Palette::SecondaryText, Palette::BackgroundApps)
+static constexpr KDCoordinate k_fieldTop = 44;
+static constexpr KDCoordinate k_fieldHeight = 70;
+
+InputController::ContentView::ContentView(Responder * parentResponder, InputEventHandlerDelegate * inputEventHandlerDelegate, LayoutFieldDelegate * delegate) :
+  View(),
+  m_layoutField(parentResponder, inputEventHandlerDelegate, delegate),
+  m_request((I18n::Message)0)
 {
 }
 
-void InputController::ContentView::setRequest(int family, int option) {
-  const Family & f = familyAtIndex(family);
-  m_requestView.setMessage(option >= 0 ? f.options[option] : f.name);
-}
-
 void InputController::ContentView::drawRect(KDContext * ctx, KDRect rect) const {
+  KDCoordinate w = bounds().width();
   ctx->fillRect(bounds(), Palette::BackgroundApps);
-}
-
-View * InputController::ContentView::subviewAtIndex(int index) {
-  return index == 0 ? static_cast<View *>(&m_requestView) : static_cast<View *>(&m_infoView);
+  ctx->drawString(I18n::translate(m_request), KDPoint(Metric::CommonLeftMargin, 14), KDFont::LargeFont, Palette::PrimaryText, Palette::BackgroundApps);
+  // Cadre de saisie
+  ctx->fillRect(KDRect(Metric::CommonLeftMargin - 1, k_fieldTop - 1, w - 2 * Metric::CommonLeftMargin + 2, k_fieldHeight + 2), Palette::ListCellBorder);
+  ctx->fillRect(KDRect(Metric::CommonLeftMargin, k_fieldTop, w - 2 * Metric::CommonLeftMargin, k_fieldHeight), Palette::BackgroundHard);
+  ctx->drawString("EXE : envoyer à l'IA", KDPoint(Metric::CommonLeftMargin, k_fieldTop + k_fieldHeight + 12), KDFont::SmallFont, Palette::SecondaryText, Palette::BackgroundApps);
+  ctx->drawString("boîte à outils : fonctions (dérivée, intégrale...)", KDPoint(Metric::CommonLeftMargin, k_fieldTop + k_fieldHeight + 30), KDFont::SmallFont, Palette::SecondaryText, Palette::BackgroundApps);
 }
 
 void InputController::ContentView::layoutSubviews(bool force) {
-  KDCoordinate h = bounds().height();
   KDCoordinate w = bounds().width();
-  m_requestView.setFrame(KDRect(0, h / 2 - 30, w, 30), force);
-  m_infoView.setFrame(KDRect(0, h / 2 + 4, w, 20), force);
+  m_layoutField.setFrame(KDRect(Metric::CommonLeftMargin + 4, k_fieldTop + 4, w - 2 * Metric::CommonLeftMargin - 8, k_fieldHeight - 8), force);
 }
 
-InputController::InputController(Responder * parentResponder) :
+InputController::InputController(Responder * parentResponder, InputEventHandlerDelegate * inputEventHandlerDelegate, LayoutFieldDelegate * appDelegate) :
   ViewController(parentResponder),
-  m_family(0)
+  m_view(this, inputEventHandlerDelegate, this),
+  m_appDelegate(appDelegate),
+  m_answerController(parentResponder),
+  m_family(0),
+  m_option(-1)
 {
 }
 
 void InputController::setRequest(int family, int option) {
   m_family = family;
-  m_view.setRequest(family, option);
+  m_option = option;
+  const Family & f = familyAtIndex(family);
+  m_view.setRequest(option >= 0 ? f.options[option] : f.name);
+  m_view.layoutField()->clearLayout();
 }
 
 const char * InputController::title() {
   return I18n::translate(familyAtIndex(m_family).name);
 }
 
+void InputController::didBecomeFirstResponder() {
+  m_view.layoutField()->setEditing(true);
+  Container::activeApp()->setFirstResponder(m_view.layoutField());
+}
+
 bool InputController::handleEvent(Ion::Events::Event event) {
-  if (event == Ion::Events::Left) {
-    static_cast<StackViewController *>(parentResponder())->pop();
+  if (event == Ion::Events::Back) {
+    stack()->pop();
     return true;
   }
   return false;
+}
+
+bool InputController::layoutFieldShouldFinishEditing(LayoutField * layoutField, Ion::Events::Event event) {
+  return m_appDelegate->layoutFieldShouldFinishEditing(layoutField, event);
+}
+
+bool InputController::layoutFieldDidReceiveEvent(LayoutField * layoutField, Ion::Events::Event event) {
+  return m_appDelegate->layoutFieldDidReceiveEvent(layoutField, event);
+}
+
+bool InputController::layoutFieldDidFinishEditing(LayoutField * layoutField, Poincare::Layout layout, Ion::Events::Event event) {
+  // L'expression a déjà été vérifiée (analysable) par l'application.
+  char expression[512];
+  int n = layout.serializeParsedExpression(expression, sizeof(expression), context());
+  if (n <= 0) {
+    layout.serializeForParsing(expression, sizeof(expression));
+  }
+  const Family & f = familyAtIndex(m_family);
+  char prompt[1024];
+  snprintf(prompt, sizeof(prompt),
+           "Type de calcul : %s%s%s.\nExpression saisie sur la calculatrice (syntaxe NumWorks) : %s\n"
+           "Résous étape par étape.",
+           I18n::translate(f.name), m_option >= 0 ? " - " : "", m_option >= 0 ? I18n::translate(f.options[m_option]) : "",
+           expression);
+  m_answerController.ask(I18n::translate(f.name), expression, prompt);
+  stack()->push(&m_answerController);
+  return true;
+}
+
+bool InputController::layoutFieldDidAbortEditing(LayoutField * layoutField) {
+  stack()->pop();
+  return true;
+}
+
+void InputController::layoutFieldDidChangeSize(LayoutField * layoutField) {
 }
 
 }

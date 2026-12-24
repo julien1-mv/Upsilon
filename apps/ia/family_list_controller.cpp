@@ -3,11 +3,11 @@
 
 namespace Ia {
 
-FamilyListController::FamilyListController(Responder * parentResponder) :
+FamilyListController::FamilyListController(Responder * parentResponder, InputEventHandlerDelegate * inputEventHandlerDelegate, LayoutFieldDelegate * layoutFieldDelegate) :
   ViewController(parentResponder),
   m_tableView(this, this, this),
   m_optionsController(this, &m_inputController),
-  m_inputController(this)
+  m_inputController(this, inputEventHandlerDelegate, layoutFieldDelegate)
 {
 }
 

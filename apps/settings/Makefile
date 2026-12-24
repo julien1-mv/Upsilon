@@ -27,6 +27,7 @@ app_settings_src = $(addprefix apps/settings/,\
   sub_menu/selectable_view_with_messages.cpp \
   sub_menu/external_controller.cpp \
   sub_menu/brightness_controller.cpp\
+  sub_menu/wifi_controller.cpp\
 )
 
 SFLAGS += -DOMEGA_STATE="$(OMEGA_STATE)"

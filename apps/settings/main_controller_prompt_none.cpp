@@ -18,6 +18,9 @@ constexpr SettingsMessageTree s_modelMenu[] =
      SettingsMessageTree(I18n::Message::CodeApp, s_codeChildren),
 #endif
      SettingsMessageTree(I18n::Message::ExternalApps, s_externalChildren),
+#ifdef ESP32_CALC
+     SettingsMessageTree(I18n::Message::WifiSettings),
+#endif
      SettingsMessageTree(I18n::Message::Accessibility, s_accessibilityChildren),
      SettingsMessageTree(I18n::Message::About, s_modelAboutChildren)};
 

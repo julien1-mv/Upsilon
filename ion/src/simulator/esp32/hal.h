@@ -22,6 +22,25 @@ int hal_battery_millivolts(void);
 bool hal_battery_charging(void);
 bool hal_usb_plugged(void);
 void hal_power_suspend(void);
+
+/* ---- Réseau (esp32/main/net.c) ---- */
+enum { HAL_WIFI_OFF = 0, HAL_WIFI_CONNECTING = 1, HAL_WIFI_CONNECTED = 2, HAL_WIFI_FAILED = 3 };
+typedef struct { char ssid[33]; int8_t rssi; bool secure; } hal_wifi_network_t;
+/* Recherche des réseaux (bloquant, ~2 s). Renvoie le nombre de réseaux trouvés. */
+int hal_wifi_scan(hal_wifi_network_t * out, int max);
+/* Enregistre le réseau et lance la connexion en arrière-plan. */
+void hal_wifi_connect(const char * ssid, const char * password);
+int hal_wifi_status(void);
+const char * hal_wifi_ssid(void);
+
+/* ---- IA (Gemini) ---- */
+enum { HAL_AI_IDLE = 0, HAL_AI_RUNNING = 1, HAL_AI_DONE = 2, HAL_AI_ERROR = 3 };
+bool hal_ai_has_key(void);
+/* Lance la requête en arrière-plan (renvoie -1 si une requête est déjà en cours). */
+int hal_ai_request(const char * prompt);
+int hal_ai_state(void);
+/* Texte de la réponse (HAL_AI_DONE) ou message d'erreur (HAL_AI_ERROR), en UTF-8. */
+const char * hal_ai_result(void);
 #ifdef __cplusplus
 }
 #endif

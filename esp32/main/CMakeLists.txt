@@ -1,6 +1,6 @@
-idf_component_register(SRCS "main.c" "hal.c" "mirror.c"
+idf_component_register(SRCS "main.c" "hal.c" "mirror.c" "net.c"
                        INCLUDE_DIRS "." "../../ion/src/simulator/esp32"
-                       REQUIRES esp_lcd driver esp_timer esp_psram esp_driver_usb_serial_jtag vfs
+                       REQUIRES esp_lcd driver esp_timer esp_psram esp_driver_usb_serial_jtag vfs esp_wifi esp_netif esp_event nvs_flash esp_http_client esp-tls json mbedtls
                        LDFRAGMENTS "linker.lf")
 set(EPSILON_LIB "${CMAKE_CURRENT_LIST_DIR}/../../output/release/simulator/esp32/libepsilon.a")
 add_prebuilt_library(epsilon "${EPSILON_LIB}" REQUIRES esp_lcd)

@@ -2,6 +2,7 @@
 #include <string.h>
 #include "hal.h"
 #include "mirror.h"
+#include "net.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
@@ -235,10 +236,10 @@ bool hal_battery_charging(void) { return gpio_get_level(PIN_CHG) == 0; }
 bool hal_usb_plugged(void) { return gpio_get_level(PIN_PGOOD) == 0; }
 void hal_power_suspend(void) { }
 
-void hal_init(void)
+void calc_hal_init(void)
 {
     mirror_init();
-    ESP_LOGI(TAG, "hal_init : début");
+    ESP_LOGI(TAG, "calc_hal_init : début");
     gpio_config_t in = { .pin_bit_mask = (1ULL << PIN_BOOT) | (1ULL << PIN_CHG) | (1ULL << PIN_PGOOD),
                          .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE };
     gpio_config(&in);
@@ -266,5 +267,6 @@ void hal_init(void)
         }
         tca_init(bus);
     }
-    ESP_LOGI(TAG, "hal_init : fin (USB %s, charge %s)", hal_usb_plugged() ? "oui" : "non", hal_battery_charging() ? "oui" : "non");
+    net_init();
+    ESP_LOGI(TAG, "calc_hal_init : fin (USB %s, charge %s)", hal_usb_plugged() ? "oui" : "non", hal_battery_charging() ? "oui" : "non");
 }
