@@ -8,6 +8,7 @@
  *   'P'        : présence (envoyé chaque seconde par le programme du PC)
  *   'R'        : renvoyer l'écran complet
  *   0x01 ... '\n' : ligne de réglage (clé IA, modèle, Wi-Fi), voir net.c
+ *   'T', n, n octets : texte UTF-8 tapé sur le PC (n de 1 à 255)
  *   'K', index : touche NumWorks enfoncée     'U', index : touche relâchée
  * Le texte du journal passe sur la même liaison : le programme du PC le reconnaît
  * parce qu'il ne commence pas par l'en-tête A5 5A 55 50. */
@@ -25,6 +26,8 @@ static volatile bool want_full = true;
 static uint64_t pc_keys = 0;
 static int64_t viewer_until = 0;   // le programme du PC envoie 'P' chaque seconde : on ne lui envoie l'écran que s'il écoute
 
+static uint8_t text_q[512];        // file du texte tapé sur le PC
+static int text_head = 0, text_tail = 0;
 static uint8_t out[2048];
 static size_t out_len;
 static bool out_failed;
@@ -88,6 +91,7 @@ uint64_t mirror_keys(void)
     if (!ready) return 0;
     static int pending = 0;   // commande 'K' ou 'U' qui attend son index
     static char line[200]; static int line_len = -1;   // -1 : pas de ligne de réglage en cours
+    static int text_left = -1;                         // 'T' : -1 pas de texte, 0 attend la longueur, >0 octets restants
     uint8_t buf[64];
     int n;
     while ((n = usb_serial_jtag_read_bytes(buf, sizeof(buf), 0)) > 0) {
@@ -101,7 +105,15 @@ uint64_t mirror_keys(void)
                 else if (b != '\r' && line_len < (int)sizeof(line) - 1) line[line_len++] = b;
                 continue;
             }
+            if (text_left == 0) { text_left = b ? b : -1; continue; }
+            if (text_left > 0) {
+                int next = (text_head + 1) % (int)sizeof(text_q);
+                if (next != text_tail) { text_q[text_head] = b; text_head = next; }
+                text_left--; if (text_left == 0) text_left = -1;
+                continue;
+            }
             if (b == 0x01) { line_len = 0; continue; }
+            if (!pending && b == 'T') { text_left = 0; continue; }
             if (pending) {
                 if (b < 64) {
                     if (pending == 'K') pc_keys |= 1ULL << b; else pc_keys &= ~(1ULL << b);
@@ -115,4 +127,19 @@ uint64_t mirror_keys(void)
         }
     }
     return pc_keys;
+}
+
+bool mirror_text_input(char *buffer, int size)
+{
+    mirror_keys();   // lit ce qui est arrivé du PC
+    if (text_tail == text_head) return false;
+    // Un caractère UTF-8 complet (1 à 4 octets)
+    uint8_t c = text_q[text_tail];
+    int n = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 1;
+    int avail = (text_head - text_tail + (int)sizeof(text_q)) % (int)sizeof(text_q);
+    if (avail < n) return false;
+    if (n >= size) n = size - 1;
+    for (int i = 0; i < n; i++) { buffer[i] = text_q[text_tail]; text_tail = (text_tail + 1) % (int)sizeof(text_q); }
+    buffer[n] = 0;
+    return true;
 }

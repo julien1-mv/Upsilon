@@ -117,6 +117,7 @@ void hal_lcd_push(int x, int y, int w, int h, const uint16_t *first, int stride)
 }
 
 bool hal_display_full_request(void) { return mirror_take_full_request(); }
+bool hal_text_input(char *buffer, int size) { return mirror_text_input(buffer, size); }
 
 uint64_t hal_millis(void) { return (uint64_t)(esp_timer_get_time() / 1000); }
 

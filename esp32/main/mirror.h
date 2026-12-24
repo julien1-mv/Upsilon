@@ -9,3 +9,5 @@ void mirror_send(int x, int y, int w, int h, const uint16_t *first, int stride);
 bool mirror_take_full_request(void);
 /* Touches NumWorks pressées sur le clavier du PC (même format que hal_keyboard_state). */
 uint64_t mirror_keys(void);
+/* Prochain caractère tapé en mode texte sur le PC (voir hal_text_input). */
+bool mirror_text_input(char *buffer, int size);

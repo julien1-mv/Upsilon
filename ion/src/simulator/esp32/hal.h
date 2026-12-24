@@ -10,6 +10,9 @@ extern "C" {
 /* Écran : envoie la zone (x, y, w, h) lue dans l'image en RAM.
  * first = premier pixel de la zone, stride = largeur d'une ligne de l'image (en pixels). */
 void hal_lcd_push(int x, int y, int w, int h, const uint16_t * first, int stride);
+/* Prochain caractère UTF-8 tapé sur le PC (mode saisie texte de l'écran miroir).
+ * Renvoie faux s'il n'y en a pas. */
+bool hal_text_input(char * buffer, int size);
 /* Vrai si l'écran miroir du PC demande de renvoyer tout l'écran. */
 bool hal_display_full_request(void);
 uint64_t hal_millis(void);

@@ -47,8 +47,15 @@ void WifiPasswordController::ContentView::drawRect(KDContext * ctx, KDRect rect)
   snprintf(line, sizeof(line), "Mot de passe de « %s »", m_ssid);
   ctx->drawString(line, KDPoint(Metric::CommonLeftMargin, 30), KDFont::SmallFont, Palette::PrimaryText, Palette::BackgroundApps);
   ctx->fillRect(KDRect(Metric::CommonLeftMargin - 1, 59, bounds().width() - 2 * Metric::CommonLeftMargin + 2, 32), Palette::ListCellBorder);
-  ctx->drawString("alpha : lettres   shift+alpha : majuscules", KDPoint(Metric::CommonLeftMargin, 104), KDFont::SmallFont, Palette::SecondaryText, Palette::BackgroundApps);
-  ctx->drawString("EXE : se connecter   retour : annuler", KDPoint(Metric::CommonLeftMargin, 122), KDFont::SmallFont, Palette::SecondaryText, Palette::BackgroundApps);
+  const char * lignes[] = {
+    "Les touches tapent directement des minuscules.",
+    "alpha : chiffres   alpha 2 fois : revenir aux lettres",
+    "shift : une majuscule      EXE : se connecter",
+    "Sur le PC (écran miroir) : touche Inser = saisie texte",
+  };
+  for (int i = 0; i < 4; i++) {
+    ctx->drawString(lignes[i], KDPoint(Metric::CommonLeftMargin, 100 + 17 * i), KDFont::SmallFont, Palette::SecondaryText, Palette::BackgroundApps);
+  }
 }
 
 void WifiPasswordController::ContentView::layoutSubviews(bool force) {
@@ -71,12 +78,15 @@ void WifiPasswordController::setNetwork(const char * ssid) {
 }
 
 void WifiPasswordController::didBecomeFirstResponder() {
+  // Verrou alpha en minuscules : les touches tapent des lettres sans appuyer sur alpha
+  Ion::Events::setShiftAlphaStatus(Ion::Events::ShiftAlphaStatus::AlphaLock);
   m_view.textField()->setEditing(true);
   Container::activeApp()->setFirstResponder(m_view.textField());
 }
 
 bool WifiPasswordController::handleEvent(Ion::Events::Event event) {
   if (event == Ion::Events::Back || event == Ion::Events::Left) {
+    Ion::Events::setShiftAlphaStatus(Ion::Events::ShiftAlphaStatus::Default);
     static_cast<StackViewController *>(parentResponder())->pop();
     return true;
   }
@@ -88,12 +98,14 @@ bool WifiPasswordController::textFieldShouldFinishEditing(TextField * textField,
 }
 
 bool WifiPasswordController::textFieldDidFinishEditing(TextField * textField, const char * text, Ion::Events::Event event) {
+  Ion::Events::setShiftAlphaStatus(Ion::Events::ShiftAlphaStatus::Default);
   hal_wifi_connect(m_ssid, text);
   static_cast<StackViewController *>(parentResponder())->pop();
   return true;
 }
 
 bool WifiPasswordController::textFieldDidAbortEditing(TextField * textField) {
+  Ion::Events::setShiftAlphaStatus(Ion::Events::ShiftAlphaStatus::Default);
   static_cast<StackViewController *>(parentResponder())->pop();
   return true;
 }

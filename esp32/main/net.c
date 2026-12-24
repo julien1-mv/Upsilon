@@ -8,6 +8,8 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/event_groups.h"
+#include "freertos/queue.h"
+#include "freertos/semphr.h"
 #include "esp_wifi.h"
 #include "esp_event.h"
 #include "esp_netif.h"
@@ -47,6 +49,18 @@ static void save_setting(const char *k, const char *v)
     nvs_commit(h);
     nvs_close(h);
 }
+
+/* ---------- Tâche réseau ----------
+ * La tâche d'Upsilon a sa pile en PSRAM : elle ne doit jamais toucher la flash (NVS,
+ * initialisation du Wi-Fi...), car la PSRAM devient inaccessible pendant ces opérations.
+ * Tout passe donc par cette tâche, dont la pile est en RAM interne. */
+enum { CMD_SCAN, CMD_CONNECT, CMD_SAVE };
+typedef struct { int cmd; char k[8]; char v[128]; } net_cmd_t;
+static void net_task(void *arg);
+static QueueHandle_t s_queue;
+static SemaphoreHandle_t s_scan_done;
+static hal_wifi_network_t *s_scan_out;
+static int s_scan_max, s_scan_count;
 
 /* ---------- Wi-Fi ---------- */
 static bool s_wifi_started = false;
@@ -111,10 +125,12 @@ void net_init(void)
     if (e == ESP_ERR_NVS_NO_FREE_PAGES || e == ESP_ERR_NVS_NEW_VERSION_FOUND) { nvs_flash_erase(); nvs_flash_init(); }
     load_settings();
     ESP_LOGI(TAG, "réglages : Wi-Fi « %s », clé IA %s, modèle %s", s_ssid, s_key[0] ? "présente" : "absente", s_model);
-    if (s_ssid[0]) wifi_connect_saved();   // reconnexion automatique au démarrage
+    s_queue = xQueueCreate(8, sizeof(net_cmd_t));
+    s_scan_done = xSemaphoreCreateBinary();
+    xTaskCreatePinnedToCore(net_task, "net", 6144, NULL, 5, NULL, 0);
 }
 
-int hal_wifi_scan(hal_wifi_network_t *out, int max)
+static int do_scan(hal_wifi_network_t *out, int max)
 {
     wifi_start();
     if (!s_wifi_started) return 0;
@@ -143,13 +159,49 @@ int hal_wifi_scan(hal_wifi_network_t *out, int max)
     return count;
 }
 
+static void net_task(void *arg)
+{
+    if (s_ssid[0]) wifi_connect_saved(); else wifi_start();   // reconnexion automatique au démarrage
+    net_cmd_t c;
+    while (xQueueReceive(s_queue, &c, portMAX_DELAY)) {
+        if (c.cmd == CMD_SCAN) {
+            s_scan_count = do_scan(s_scan_out, s_scan_max);
+            xSemaphoreGive(s_scan_done);
+        } else if (c.cmd == CMD_CONNECT) {
+            save_setting("ssid", s_ssid);
+            save_setting("pass", s_pass);
+            wifi_connect_saved();
+        } else if (c.cmd == CMD_SAVE) {
+            save_setting(c.k, c.v);
+        }
+    }
+}
+
+static void post(int cmd, const char *k, const char *v)
+{
+    net_cmd_t c = { .cmd = cmd };
+    if (k) strncpy(c.k, k, sizeof c.k - 1);
+    if (v) strncpy(c.v, v, sizeof c.v - 1);
+    if (s_queue) xQueueSend(s_queue, &c, pdMS_TO_TICKS(100));
+}
+
+int hal_wifi_scan(hal_wifi_network_t *out, int max)
+{
+    if (!s_queue) return 0;
+    s_scan_out = out; s_scan_max = max; s_scan_count = 0;
+    post(CMD_SCAN, NULL, NULL);
+    if (xSemaphoreTake(s_scan_done, pdMS_TO_TICKS(15000)) != pdTRUE) return 0;
+    return s_scan_count;
+}
+
 void hal_wifi_connect(const char *ssid, const char *password)
 {
     strncpy(s_ssid, ssid, sizeof s_ssid - 1);
+    s_ssid[sizeof s_ssid - 1] = 0;
     strncpy(s_pass, password ? password : "", sizeof s_pass - 1);
-    save_setting("ssid", s_ssid);
-    save_setting("pass", s_pass);
-    wifi_connect_saved();
+    s_pass[sizeof s_pass - 1] = 0;
+    s_status = HAL_WIFI_CONNECTING;
+    post(CMD_CONNECT, NULL, NULL);
 }
 
 int hal_wifi_status(void) { return s_status; }
@@ -159,10 +211,10 @@ const char *hal_wifi_ssid(void) { return s_ssid; }
 void net_config_line(const char *line)
 {
     if (!strncmp(line, "CLE=", 4)) {
-        strncpy(s_key, line + 4, sizeof s_key - 1); save_setting("key", s_key);
+        strncpy(s_key, line + 4, sizeof s_key - 1); post(CMD_SAVE, "key", s_key);
         ESP_LOGI(TAG, "clé IA enregistrée (%d caractères)", (int)strlen(s_key));
     } else if (!strncmp(line, "MODELE=", 7)) {
-        strncpy(s_model, line + 7, sizeof s_model - 1); save_setting("model", s_model);
+        strncpy(s_model, line + 7, sizeof s_model - 1); post(CMD_SAVE, "model", s_model);
         ESP_LOGI(TAG, "modèle IA : %s", s_model);
     } else if (!strncmp(line, "WIFI=", 5)) {   // WIFI=nom<TAB>mot de passe
         char ssid[33] = { 0 }; const char *tab = strchr(line + 5, '\t');
