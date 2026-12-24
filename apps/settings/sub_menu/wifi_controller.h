@@ -28,7 +28,7 @@ public:
   void didBecomeFirstResponder() override;
   bool handleEvent(Ion::Events::Event event) override;
   bool textFieldShouldFinishEditing(TextField * textField, Ion::Events::Event event) override;
-  bool textFieldDidReceiveEvent(TextField * textField, Ion::Events::Event event) override { return false; }
+  bool textFieldDidReceiveEvent(TextField * textField, Ion::Events::Event event) override;
   bool textFieldDidFinishEditing(TextField * textField, const char * text, Ion::Events::Event event) override;
   bool textFieldDidAbortEditing(TextField * textField) override;
 private:
@@ -38,6 +38,7 @@ private:
     void drawRect(KDContext * ctx, KDRect rect) const override;
     TextField * textField() { return &m_textField; }
     void setSsid(const char * ssid);
+    void setLetters(bool letters) { m_letters = letters; markRectAsDirty(KDRect(0, 0, bounds().width(), 58)); }
   private:
     int numberOfSubviews() const override { return 1; }
     View * subviewAtIndex(int index) override { return &m_textField; }
@@ -45,8 +46,11 @@ private:
     TextField m_textField;
     char m_buffer[65];
     char m_ssid[33];
+    bool m_letters;
   };
+  void setLetters(bool letters);
   ContentView m_view;
+  bool m_letters;
   char m_ssid[33];
 };
 

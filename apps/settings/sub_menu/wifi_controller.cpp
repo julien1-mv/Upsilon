@@ -1,6 +1,7 @@
 #include "wifi_controller.h"
 #include <apps/i18n.h>
 #include <escher/timer_manager.h>
+#include <apps/apps_container.h>
 #include <string.h>
 #include <stdio.h>
 
@@ -32,7 +33,8 @@ WifiPasswordController::ContentView::ContentView(WifiPasswordController * contro
   View(),
   m_textField(controller, m_buffer, sizeof(m_buffer), sizeof(m_buffer), inputEventHandlerDelegate, controller),
   m_buffer{0},
-  m_ssid{0}
+  m_ssid{0},
+  m_letters(true)
 {
 }
 
@@ -45,12 +47,14 @@ void WifiPasswordController::ContentView::drawRect(KDContext * ctx, KDRect rect)
   ctx->fillRect(bounds(), Palette::BackgroundApps);
   char line[64];
   snprintf(line, sizeof(line), "Mot de passe de « %s »", m_ssid);
-  ctx->drawString(line, KDPoint(Metric::CommonLeftMargin, 30), KDFont::SmallFont, Palette::PrimaryText, Palette::BackgroundApps);
+  ctx->drawString(line, KDPoint(Metric::CommonLeftMargin, 14), KDFont::SmallFont, Palette::PrimaryText, Palette::BackgroundApps);
+  ctx->drawString(m_letters ? "Mode : LETTRES (abc)" : "Mode : CHIFFRES ET SYMBOLES (123)", KDPoint(Metric::CommonLeftMargin, 36),
+                  KDFont::SmallFont, Palette::AccentText, Palette::BackgroundApps);
   ctx->fillRect(KDRect(Metric::CommonLeftMargin - 1, 59, bounds().width() - 2 * Metric::CommonLeftMargin + 2, 32), Palette::ListCellBorder);
   const char * lignes[] = {
-    "Les touches tapent directement des minuscules.",
-    "alpha : chiffres   alpha 2 fois : revenir aux lettres",
-    "shift : une majuscule      EXE : se connecter",
+    "alpha : basculer lettres <-> chiffres et symboles",
+    "shift : majuscules <-> minuscules",
+    "EXE : se connecter      retour : annuler",
     "Sur le PC (écran miroir) : touche Inser = saisie texte",
   };
   for (int i = 0; i < 4; i++) {
@@ -65,8 +69,25 @@ void WifiPasswordController::ContentView::layoutSubviews(bool force) {
 WifiPasswordController::WifiPasswordController(Responder * parentResponder, InputEventHandlerDelegate * inputEventHandlerDelegate) :
   ViewController(parentResponder),
   m_view(this, inputEventHandlerDelegate),
-  m_ssid{0}
+  m_ssid{0},
+  m_letters(true)
 {
+}
+
+void WifiPasswordController::setLetters(bool letters) {
+  m_letters = letters;
+  m_view.setLetters(letters);
+  AppsContainer::sharedAppsContainer()->setShiftAlphaStatus(letters ? Ion::Events::ShiftAlphaStatus::AlphaLock : Ion::Events::ShiftAlphaStatus::Default);
+}
+
+/* La touche alpha devient un simple interrupteur lettres / chiffres :
+ * plus besoin de connaître les doubles appuis de la NumWorks. */
+bool WifiPasswordController::textFieldDidReceiveEvent(TextField * textField, Ion::Events::Event event) {
+  if (event == Ion::Events::Alpha) {
+    setLetters(!m_letters);
+    return true;
+  }
+  return false;
 }
 
 const char * WifiPasswordController::title() { return "Wi-Fi"; }
@@ -79,14 +100,14 @@ void WifiPasswordController::setNetwork(const char * ssid) {
 
 void WifiPasswordController::didBecomeFirstResponder() {
   // Verrou alpha en minuscules : les touches tapent des lettres sans appuyer sur alpha
-  Ion::Events::setShiftAlphaStatus(Ion::Events::ShiftAlphaStatus::AlphaLock);
+  setLetters(true);
   m_view.textField()->setEditing(true);
   Container::activeApp()->setFirstResponder(m_view.textField());
 }
 
 bool WifiPasswordController::handleEvent(Ion::Events::Event event) {
   if (event == Ion::Events::Back || event == Ion::Events::Left) {
-    Ion::Events::setShiftAlphaStatus(Ion::Events::ShiftAlphaStatus::Default);
+    AppsContainer::sharedAppsContainer()->setShiftAlphaStatus(Ion::Events::ShiftAlphaStatus::Default);
     static_cast<StackViewController *>(parentResponder())->pop();
     return true;
   }
@@ -98,14 +119,14 @@ bool WifiPasswordController::textFieldShouldFinishEditing(TextField * textField,
 }
 
 bool WifiPasswordController::textFieldDidFinishEditing(TextField * textField, const char * text, Ion::Events::Event event) {
-  Ion::Events::setShiftAlphaStatus(Ion::Events::ShiftAlphaStatus::Default);
+  AppsContainer::sharedAppsContainer()->setShiftAlphaStatus(Ion::Events::ShiftAlphaStatus::Default);
   hal_wifi_connect(m_ssid, text);
   static_cast<StackViewController *>(parentResponder())->pop();
   return true;
 }
 
 bool WifiPasswordController::textFieldDidAbortEditing(TextField * textField) {
-  Ion::Events::setShiftAlphaStatus(Ion::Events::ShiftAlphaStatus::Default);
+  AppsContainer::sharedAppsContainer()->setShiftAlphaStatus(Ion::Events::ShiftAlphaStatus::Default);
   static_cast<StackViewController *>(parentResponder())->pop();
   return true;
 }
