@@ -35,6 +35,8 @@ int hal_wifi_scan(hal_wifi_network_t * out, int max);
 void hal_wifi_connect(const char * ssid, const char * password);
 int hal_wifi_status(void);
 const char * hal_wifi_ssid(void);
+/* Vrai si ce réseau est enregistré (mot de passe connu). */
+bool hal_wifi_is_saved(const char * ssid);
 
 /* ---- IA (Gemini) ---- */
 enum { HAL_AI_IDLE = 0, HAL_AI_RUNNING = 1, HAL_AI_DONE = 2, HAL_AI_ERROR = 3 };

@@ -250,9 +250,11 @@ bool WifiController::handleEvent(Ion::Events::Event event) {
       return true;
     }
     const hal_wifi_network_t & n = m_networks[row - 1];
-    if (n.secure) {
+    if (n.secure && !hal_wifi_is_saved(n.ssid)) {
       m_passwordController.setNetwork(n.ssid);
       stackController()->push(&m_passwordController);
+    } else if (n.secure) {
+      hal_wifi_connect(n.ssid, nullptr);   // réseau connu : mot de passe enregistré
     } else {
       hal_wifi_connect(n.ssid, "");
     }
@@ -286,7 +288,7 @@ void WifiController::willDisplayCellForIndex(HighlightCell * cell, int index) {
   char right[40];
   const char * force = n.rssi > -60 ? "fort" : (n.rssi > -75 ? "moyen" : "faible");
   bool current = hal_wifi_status() == HAL_WIFI_CONNECTED && strcmp(n.ssid, hal_wifi_ssid()) == 0;
-  snprintf(right, sizeof(right), "%s%s, %s", current ? "actif, " : "", force, n.secure ? "protégé" : "ouvert");
+  snprintf(right, sizeof(right), "%s%s, %s", current ? "actif, " : (hal_wifi_is_saved(n.ssid) ? "connu, " : ""), force, n.secure ? "protégé" : "ouvert");
   char left[24];
   strlcpy(left, n.ssid, sizeof(left));
   c->setTexts(left, right);

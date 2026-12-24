@@ -95,9 +95,6 @@ uint64_t mirror_keys(void)
     uint8_t buf[64];
     int n;
     while ((n = usb_serial_jtag_read_bytes(buf, sizeof(buf), 0)) > 0) {
-        int64_t now = esp_timer_get_time();
-        if (now > viewer_until) want_full = true;   // le PC revient : on lui renvoie tout l'écran
-        viewer_until = now + 3000000;
         for (int i = 0; i < n; i++) {
             uint8_t b = buf[i];
             if (line_len >= 0) {
@@ -121,8 +118,11 @@ uint64_t mirror_keys(void)
                 pending = 0;
             } else if (b == 'K' || b == 'U') {
                 pending = b;
-            } else if (b == 'R') {
-                want_full = true;
+            } else if (b == 'R' || b == 'P') {
+                // Seul l'écran miroir envoie 'P'/'R' : c'est lui qui active l'envoi de l'écran
+                int64_t now = esp_timer_get_time();
+                if (now > viewer_until || b == 'R') want_full = true;
+                viewer_until = now + 3000000;
             }
         }
     }

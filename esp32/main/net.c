@@ -23,20 +23,36 @@
 
 static const char *TAG = "net";
 
-/* ---------- Réglages enregistrés ---------- */
-static char s_ssid[33], s_pass[65], s_key[128], s_model[64] = "gemini-flash-latest";
+/* ---------- Réglages enregistrés ----------
+ * Jusqu'à 5 réseaux Wi-Fi (le plus récent en premier), la clé API et le modèle Gemini. */
+#define MAX_NETS 5
+typedef struct { char ssid[33]; char pass[65]; } saved_net_t;
+static saved_net_t s_nets[MAX_NETS];
+static char s_ssid[33];              // réseau en cours d'utilisation
+static char s_pass[65];
+static char s_key[128], s_model[64] = "gemini-flash-latest";
+static char s_ip[16];
 
 static void nvs_get(nvs_handle_t h, const char *k, char *dst, size_t n)
 {
     size_t len = n;
     if (nvs_get_str(h, k, dst, &len) != ESP_OK) { /* garde la valeur par défaut */ }
 }
+static int find_net(const char *ssid)
+{
+    for (int i = 0; i < MAX_NETS; i++) if (s_nets[i].ssid[0] && !strcmp(s_nets[i].ssid, ssid)) return i;
+    return -1;
+}
 static void load_settings(void)
 {
     nvs_handle_t h;
     if (nvs_open("calc_ia", NVS_READONLY, &h) != ESP_OK) return;
-    nvs_get(h, "ssid", s_ssid, sizeof s_ssid);
-    nvs_get(h, "pass", s_pass, sizeof s_pass);
+    size_t len = sizeof s_nets;
+    if (nvs_get_blob(h, "nets", s_nets, &len) != ESP_OK || len != sizeof s_nets) {
+        memset(s_nets, 0, sizeof s_nets);
+        nvs_get(h, "ssid", s_nets[0].ssid, sizeof s_nets[0].ssid);   // ancien format : un seul réseau
+        nvs_get(h, "pass", s_nets[0].pass, sizeof s_nets[0].pass);
+    }
     nvs_get(h, "key", s_key, sizeof s_key);
     nvs_get(h, "model", s_model, sizeof s_model);
     nvs_close(h);
@@ -49,13 +65,39 @@ static void save_setting(const char *k, const char *v)
     nvs_commit(h);
     nvs_close(h);
 }
+static void save_nets(void)
+{
+    nvs_handle_t h;
+    if (nvs_open("calc_ia", NVS_READWRITE, &h) != ESP_OK) return;
+    nvs_set_blob(h, "nets", s_nets, sizeof s_nets);
+    nvs_commit(h);
+    nvs_close(h);
+}
+/* Ajoute (ou met à jour) un réseau, en tête de liste. */
+static void upsert_net(const char *ssid, const char *pass)
+{
+    saved_net_t n = { 0 };
+    strncpy(n.ssid, ssid, sizeof n.ssid - 1);
+    strncpy(n.pass, pass ? pass : "", sizeof n.pass - 1);
+    int i = find_net(ssid);
+    int last = i >= 0 ? i : MAX_NETS - 1;
+    memmove(&s_nets[1], &s_nets[0], last * sizeof(saved_net_t));
+    s_nets[0] = n;
+}
+static void remove_net(const char *ssid)
+{
+    int i = find_net(ssid);
+    if (i < 0) return;
+    memmove(&s_nets[i], &s_nets[i + 1], (MAX_NETS - 1 - i) * sizeof(saved_net_t));
+    memset(&s_nets[MAX_NETS - 1], 0, sizeof(saved_net_t));
+}
 
 /* ---------- Tâche réseau ----------
  * La tâche d'Upsilon a sa pile en PSRAM : elle ne doit jamais toucher la flash (NVS,
  * initialisation du Wi-Fi...), car la PSRAM devient inaccessible pendant ces opérations.
  * Tout passe donc par cette tâche, dont la pile est en RAM interne. */
-enum { CMD_SCAN, CMD_CONNECT, CMD_SAVE };
-typedef struct { int cmd; char k[8]; char v[128]; } net_cmd_t;
+enum { CMD_SCAN, CMD_CONNECT, CMD_SAVE, CMD_ADD_NET, CMD_DEL_NET, CMD_AUTO };
+typedef struct { int cmd; char k[8]; char v[128]; char v2[65]; } net_cmd_t;
 static void net_task(void *arg);
 static QueueHandle_t s_queue;
 static SemaphoreHandle_t s_scan_done;
@@ -71,6 +113,7 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
 {
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         wifi_event_sta_disconnected_t *d = data;
+        s_ip[0] = 0;
         if (s_status == HAL_WIFI_OFF) return;
         if (s_retries++ < 5) {
             s_status = HAL_WIFI_CONNECTING;
@@ -80,6 +123,8 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
             s_status = HAL_WIFI_FAILED;
         }
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
+        ip_event_got_ip_t *e = data;
+        snprintf(s_ip, sizeof s_ip, IPSTR, IP2STR(&e->ip_info.ip));
         s_retries = 0;
         s_status = HAL_WIFI_CONNECTED;
         ESP_LOGI(TAG, "connecté à « %s »", s_ssid);
@@ -103,11 +148,12 @@ static void wifi_start(void)
     s_wifi_started = true;
 }
 
-static void wifi_connect_saved(void)
+static void wifi_connect_to(const saved_net_t *n)
 {
-    if (!s_ssid[0]) return;
     wifi_start();
-    if (!s_wifi_started) return;
+    if (!s_wifi_started || !n->ssid[0]) return;
+    strncpy(s_ssid, n->ssid, sizeof s_ssid);
+    strncpy(s_pass, n->pass, sizeof s_pass);
     wifi_config_t wc = { 0 };
     strncpy((char *)wc.sta.ssid, s_ssid, sizeof wc.sta.ssid);
     strncpy((char *)wc.sta.password, s_pass, sizeof wc.sta.password);
@@ -124,13 +170,15 @@ void net_init(void)
     esp_err_t e = nvs_flash_init();
     if (e == ESP_ERR_NVS_NO_FREE_PAGES || e == ESP_ERR_NVS_NEW_VERSION_FOUND) { nvs_flash_erase(); nvs_flash_init(); }
     load_settings();
-    ESP_LOGI(TAG, "réglages : Wi-Fi « %s », clé IA %s, modèle %s", s_ssid, s_key[0] ? "présente" : "absente", s_model);
+    int n = 0; for (int i = 0; i < MAX_NETS; i++) if (s_nets[i].ssid[0]) n++;
+    ESP_LOGI(TAG, "réglages : %d réseau(x) Wi-Fi, clé IA %s, modèle %s", n, s_key[0] ? "présente" : "absente", s_model);
     s_queue = xQueueCreate(8, sizeof(net_cmd_t));
     s_scan_done = xSemaphoreCreateBinary();
     xTaskCreatePinnedToCore(net_task, "net", 6144, NULL, 5, NULL, 0);
 }
 
-static int do_scan(hal_wifi_network_t *out, int max)
+/* Recherche brute (dans la tâche réseau). Les doublons sont retirés, l'ordre est par puissance. */
+static int raw_scan(hal_wifi_network_t *out, int max)
 {
     wifi_start();
     if (!s_wifi_started) return 0;
@@ -143,7 +191,7 @@ static int do_scan(hal_wifi_network_t *out, int max)
     if (!recs) return 0;
     esp_wifi_scan_get_ap_records(&n, recs);
     int count = 0;
-    for (int i = 0; i < n && count < max; i++) {   // déjà triés par puissance ; on retire les doublons
+    for (int i = 0; i < n && count < max; i++) {
         if (!recs[i].ssid[0]) continue;
         bool dup = false;
         for (int j = 0; j < count; j++) if (!strcmp(out[j].ssid, (char *)recs[i].ssid)) dup = true;
@@ -155,35 +203,76 @@ static int do_scan(hal_wifi_network_t *out, int max)
         count++;
     }
     heap_caps_free(recs);
-    if (s_ssid[0] && s_status != HAL_WIFI_CONNECTED) wifi_connect_saved();
+    return count;
+}
+
+/* Se connecte au réseau enregistré le plus puissant parmi ceux qui sont à portée. */
+static void auto_connect(void)
+{
+    if (s_status == HAL_WIFI_CONNECTED) return;
+    bool any = false; for (int i = 0; i < MAX_NETS; i++) if (s_nets[i].ssid[0]) any = true;
+    if (!any) { wifi_start(); return; }
+    static hal_wifi_network_t seen[20];
+    int n = raw_scan(seen, 20);
+    for (int i = 0; i < n; i++) {
+        int k = find_net(seen[i].ssid);
+        if (k >= 0) { wifi_connect_to(&s_nets[k]); return; }
+    }
+    ESP_LOGI(TAG, "aucun réseau enregistré à portée");
+    s_status = HAL_WIFI_OFF;
+}
+
+static int do_scan(hal_wifi_network_t *out, int max)
+{
+    int count = raw_scan(out, max);
+    if (s_status != HAL_WIFI_CONNECTED) {
+        for (int i = 0; i < count; i++) {
+            int k = find_net(out[i].ssid);
+            if (k >= 0) { wifi_connect_to(&s_nets[k]); break; }
+        }
+    }
     return count;
 }
 
 static void net_task(void *arg)
 {
-    if (s_ssid[0]) wifi_connect_saved(); else wifi_start();   // reconnexion automatique au démarrage
+    auto_connect();   // reconnexion automatique au démarrage
     net_cmd_t c;
-    while (xQueueReceive(s_queue, &c, portMAX_DELAY)) {
+    while (true) {
+        if (!xQueueReceive(s_queue, &c, pdMS_TO_TICKS(60000))) {
+            // Toutes les minutes sans Wi-Fi : on retente les réseaux enregistrés
+            if (s_status == HAL_WIFI_OFF || s_status == HAL_WIFI_FAILED) auto_connect();
+            continue;
+        }
         if (c.cmd == CMD_SCAN) {
             s_scan_count = do_scan(s_scan_out, s_scan_max);
             xSemaphoreGive(s_scan_done);
-        } else if (c.cmd == CMD_CONNECT) {
-            save_setting("ssid", s_ssid);
-            save_setting("pass", s_pass);
-            wifi_connect_saved();
+        } else if (c.cmd == CMD_ADD_NET) {
+            int k = find_net(c.v);
+            upsert_net(c.v, (!strcmp(c.k, "keep") && k >= 0) ? s_nets[k].pass : c.v2);
+            save_nets();
+            wifi_connect_to(&s_nets[0]);
+        } else if (c.cmd == CMD_DEL_NET) {
+            remove_net(c.v);
+            save_nets();
+            if (!strcmp(c.v, s_ssid)) { s_status = HAL_WIFI_OFF; esp_wifi_disconnect(); s_ssid[0] = 0; auto_connect(); }
+        } else if (c.cmd == CMD_AUTO) {
+            auto_connect();
         } else if (c.cmd == CMD_SAVE) {
             save_setting(c.k, c.v);
         }
     }
 }
 
-static void post(int cmd, const char *k, const char *v)
+static void post2(int cmd, const char *k, const char *v, const char *v2)
 {
     net_cmd_t c = { .cmd = cmd };
     if (k) strncpy(c.k, k, sizeof c.k - 1);
     if (v) strncpy(c.v, v, sizeof c.v - 1);
+    if (v2) strncpy(c.v2, v2, sizeof c.v2 - 1);
     if (s_queue) xQueueSend(s_queue, &c, pdMS_TO_TICKS(100));
 }
+static void post(int cmd, const char *k, const char *v) { post2(cmd, k, v, NULL); }
 
 int hal_wifi_scan(hal_wifi_network_t *out, int max)
 {
@@ -196,32 +285,44 @@ int hal_wifi_scan(hal_wifi_network_t *out, int max)
 
 void hal_wifi_connect(const char *ssid, const char *password)
 {
-    strncpy(s_ssid, ssid, sizeof s_ssid - 1);
-    s_ssid[sizeof s_ssid - 1] = 0;
-    strncpy(s_pass, password ? password : "", sizeof s_pass - 1);
-    s_pass[sizeof s_pass - 1] = 0;
     s_status = HAL_WIFI_CONNECTING;
-    post(CMD_CONNECT, NULL, NULL);
+    // password == NULL : réseau déjà enregistré, on garde son mot de passe
+    post2(CMD_ADD_NET, password ? NULL : "keep", ssid, password ? password : "");
 }
 
 int hal_wifi_status(void) { return s_status; }
 const char *hal_wifi_ssid(void) { return s_ssid; }
+bool hal_wifi_is_saved(const char *ssid) { return find_net(ssid) >= 0; }
 
-/* ---------- Réglages envoyés par le PC (ligne « NOM=valeur ») ---------- */
+/* ---------- Réglages envoyés par le PC (ligne « NOM=valeur ») ----------
+ * Les réponses commencent par « net: » dans le journal : l'atelier PC les lit. */
+static const char *status_name(int s)
+{
+    return s == HAL_WIFI_CONNECTED ? "connecte" : s == HAL_WIFI_CONNECTING ? "connexion" : s == HAL_WIFI_FAILED ? "echec" : "deconnecte";
+}
 void net_config_line(const char *line)
 {
     if (!strncmp(line, "CLE=", 4)) {
         strncpy(s_key, line + 4, sizeof s_key - 1); post(CMD_SAVE, "key", s_key);
-        ESP_LOGI(TAG, "clé IA enregistrée (%d caractères)", (int)strlen(s_key));
+        ESP_LOGI(TAG, "OK cle enregistree (%d caracteres)", (int)strlen(s_key));
     } else if (!strncmp(line, "MODELE=", 7)) {
         strncpy(s_model, line + 7, sizeof s_model - 1); post(CMD_SAVE, "model", s_model);
-        ESP_LOGI(TAG, "modèle IA : %s", s_model);
+        ESP_LOGI(TAG, "OK modele %s", s_model);
     } else if (!strncmp(line, "WIFI=", 5)) {   // WIFI=nom<TAB>mot de passe
         char ssid[33] = { 0 }; const char *tab = strchr(line + 5, '\t');
         size_t n = tab ? (size_t)(tab - (line + 5)) : strlen(line + 5);
         memcpy(ssid, line + 5, n < 32 ? n : 32);
         hal_wifi_connect(ssid, tab ? tab + 1 : "");
-        ESP_LOGI(TAG, "Wi-Fi réglé depuis le PC : « %s »", ssid);
+        ESP_LOGI(TAG, "OK reseau ajoute %s", ssid);
+    } else if (!strncmp(line, "WIFIDEL=", 8)) {
+        post(CMD_DEL_NET, NULL, line + 8);
+        ESP_LOGI(TAG, "OK reseau supprime %s", line + 8);
+    } else if (!strcmp(line, "ETAT?")) {
+        ESP_LOGI(TAG, "ETAT wifi=%s|actif=%s|ip=%s|cle=%s|modele=%s", status_name(s_status), s_ssid, s_ip,
+                 s_key[0] ? "oui" : "non", s_model);
+        for (int i = 0; i < MAX_NETS; i++)
+            if (s_nets[i].ssid[0]) ESP_LOGI(TAG, "RESEAU %s", s_nets[i].ssid);
+        ESP_LOGI(TAG, "FIN");
     }
 }
 
