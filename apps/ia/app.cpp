@@ -28,6 +28,7 @@ App::Descriptor * App::Snapshot::descriptor() {
 
 App::App(Snapshot * snapshot) :
   ExpressionFieldDelegateApp(snapshot, &m_stackViewController),
+  m_poincarePool(),
   m_familyListController(&m_stackViewController, this, this),
   m_stackViewController(&m_modalViewController, &m_familyListController)
 {

@@ -22,7 +22,7 @@ public:
   bool layoutFieldDidFinishEditing(LayoutField * layoutField, Poincare::Layout layout, Ion::Events::Event event) override;
   bool layoutFieldDidAbortEditing(LayoutField * layoutField) override;
   void layoutFieldDidChangeSize(LayoutField * layoutField) override;
-  Poincare::Context * context() const override { return m_appDelegate->context(); }
+  Poincare::Context * context() const override;
 private:
   class ContentView : public View {
   public:

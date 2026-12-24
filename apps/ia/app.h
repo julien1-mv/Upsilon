@@ -3,6 +3,7 @@
 
 #include <escher.h>
 #include "../shared/expression_field_delegate_app.h"
+#include "../shared/poincare_local_pool.h"
 #include "family_list_controller.h"
 
 namespace Ia {
@@ -22,6 +23,8 @@ public:
   };
 private:
   App(Snapshot * snapshot);
+  // Réserve de mémoire des expressions : doit être construite avant les écrans (éditeur d'expressions)
+  Shared::PoincareLocalPool m_poincarePool;
   FamilyListController m_familyListController;
   StackViewController m_stackViewController;
 };

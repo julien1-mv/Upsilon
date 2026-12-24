@@ -4,6 +4,7 @@
 #include <escher/palette.h>
 #include <string.h>
 #include <stdio.h>
+#include "../shared/expression_field_delegate_app.h"
 
 namespace Ia {
 
@@ -41,6 +42,10 @@ InputController::InputController(Responder * parentResponder, InputEventHandlerD
   m_family(0),
   m_option(-1)
 {
+}
+
+Poincare::Context * InputController::context() const {
+  return static_cast<Shared::ExpressionFieldDelegateApp *>(Container::activeApp())->localContext();
 }
 
 void InputController::setRequest(int family, int option) {
