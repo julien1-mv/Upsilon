@@ -27,107 +27,165 @@ void WifiTextCell::drawRect(KDContext * ctx, KDRect rect) const {
   ctx->drawString(m_right, KDPoint(w - Metric::CellMargin - rs.width(), (h - rs.height()) / 2), small, Palette::SecondaryText, bg);
 }
 
-/* ---------- Saisie du mot de passe ---------- */
+/* ---------- Saisie du mot de passe (clavier à l'écran) ---------- */
 
-WifiPasswordController::ContentView::ContentView(WifiPasswordController * controller, InputEventHandlerDelegate * inputEventHandlerDelegate) :
-  View(),
-  m_textField(controller, m_buffer, sizeof(m_buffer), sizeof(m_buffer), inputEventHandlerDelegate, controller),
-  m_buffer{0},
-  m_ssid{0},
-  m_letters(true)
-{
-}
+static const char * const k_rows[3][4] = {
+  {"abcdefghij", "klmnopqrst", "uvwxyz-_.@", "1234567890"},
+  {"ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ-_.@", "1234567890"},
+  {"!#$%&*+=?/", "()[]{}<>:;", ",'\"~^|\\`-_", "1234567890"},
+};
+static const char * const k_pageNames[3] = {"ABC", "#+=", "abc"};   // libellé = page suivante
+static const char * const k_actionNames[4] = {nullptr, "espace", "effacer", "VALIDER"};
 
-void WifiPasswordController::ContentView::setSsid(const char * ssid) {
-  strlcpy(m_ssid, ssid, sizeof(m_ssid));
-  markRectAsDirty(bounds());
-}
+const char * WifiPasswordController::charsOfRow(int page, int row) { return k_rows[page][row]; }
+
+static constexpr KDCoordinate k_gridTop = 62;
+static constexpr KDCoordinate k_cellW = 30;
+static constexpr KDCoordinate k_cellH = 22;
 
 void WifiPasswordController::ContentView::drawRect(KDContext * ctx, KDRect rect) const {
-  ctx->fillRect(bounds(), Palette::BackgroundApps);
+  const WifiPasswordController * c = m_controller;
+  KDCoordinate w = bounds().width();
+  KDColor bg = Palette::BackgroundApps;
+  ctx->fillRect(bounds(), bg);
   char line[64];
-  snprintf(line, sizeof(line), "Mot de passe de « %s »", m_ssid);
-  ctx->drawString(line, KDPoint(Metric::CommonLeftMargin, 14), KDFont::SmallFont, Palette::PrimaryText, Palette::BackgroundApps);
-  ctx->drawString(m_letters ? "Mode : LETTRES (abc)" : "Mode : CHIFFRES ET SYMBOLES (123)", KDPoint(Metric::CommonLeftMargin, 36),
-                  KDFont::SmallFont, Palette::AccentText, Palette::BackgroundApps);
-  ctx->fillRect(KDRect(Metric::CommonLeftMargin - 1, 59, bounds().width() - 2 * Metric::CommonLeftMargin + 2, 32), Palette::ListCellBorder);
-  const char * lignes[] = {
-    "alpha : basculer lettres <-> chiffres et symboles",
-    "shift : majuscules <-> minuscules",
-    "EXE : se connecter      retour : annuler",
-    "Sur le PC (écran miroir) : touche Inser = saisie texte",
-  };
-  for (int i = 0; i < 4; i++) {
-    ctx->drawString(lignes[i], KDPoint(Metric::CommonLeftMargin, 100 + 17 * i), KDFont::SmallFont, Palette::SecondaryText, Palette::BackgroundApps);
+  snprintf(line, sizeof(line), "Mot de passe de « %.24s »", c->m_ssid);
+  ctx->drawString(line, KDPoint(Metric::CommonLeftMargin, 6), KDFont::SmallFont, Palette::SecondaryText, bg);
+  // Champ du mot de passe
+  KDCoordinate fx = Metric::CommonLeftMargin, fw = w - 2 * fx;
+  ctx->fillRect(KDRect(fx - 1, 25, fw + 2, 30), Palette::ListCellBorder);
+  ctx->fillRect(KDRect(fx, 26, fw, 28), Palette::BackgroundHard);
+  const KDFont * big = KDFont::LargeFont;
+  int maxShown = (fw - 12) / big->glyphSize().width();
+  int len = strlen(c->m_password);
+  const char * shown = len > maxShown ? c->m_password + (len - maxShown) : c->m_password;
+  KDPoint end = ctx->drawString(shown, KDPoint(fx + 4, 31), big, Palette::PrimaryText, Palette::BackgroundHard);
+  ctx->fillRect(KDRect(end.x() + 1, 30, 2, 20), Palette::AccentText);   // curseur
+  // Grille de caractères
+  KDCoordinate gx = (w - k_columns * k_cellW) / 2;
+  for (int r = 0; r < k_charRows; r++) {
+    const char * chars = k_rows[c->m_page][r];
+    for (int col = 0; col < k_columns; col++) {
+      bool sel = c->m_row == r && c->m_column == col;
+      KDRect cell(gx + col * k_cellW, k_gridTop + r * k_cellH, k_cellW - 2, k_cellH - 2);
+      KDColor cbg = sel ? Palette::AccentText : Palette::BackgroundHard;
+      ctx->fillRect(cell, cbg);
+      char s[2] = {chars[col], 0};
+      KDSize gs = big->stringSize(s);
+      ctx->drawString(s, KDPoint(cell.x() + (cell.width() - gs.width()) / 2, cell.y() + (cell.height() - gs.height()) / 2), big,
+                      sel ? KDColorWhite : Palette::PrimaryText, cbg);
+    }
   }
+  // Ligne d'actions
+  KDCoordinate ay = k_gridTop + k_charRows * k_cellH;
+  KDCoordinate aw = (k_columns * k_cellW) / k_actions;
+  for (int a = 0; a < k_actions; a++) {
+    bool sel = c->m_row == k_charRows && c->m_column == a;
+    KDRect cell(gx + a * aw, ay, aw - 2, k_cellH - 2);
+    KDColor cbg = sel ? Palette::AccentText : (a == 3 ? Palette::ListCellBorder : Palette::BackgroundHard);
+    ctx->fillRect(cell, cbg);
+    const char * label = a == 0 ? k_pageNames[c->m_page] : k_actionNames[a];
+    KDSize ls = KDFont::SmallFont->stringSize(label);
+    ctx->drawString(label, KDPoint(cell.x() + (cell.width() - ls.width()) / 2, cell.y() + (cell.height() - ls.height()) / 2),
+                    KDFont::SmallFont, sel ? KDColorWhite : Palette::PrimaryText, cbg);
+  }
+  ctx->drawString("OK : taper   EXE : se connecter   retour : annuler", KDPoint(gx, ay + k_cellH + 2), KDFont::SmallFont, Palette::SecondaryText, bg);
 }
 
-void WifiPasswordController::ContentView::layoutSubviews(bool force) {
-  m_textField.setFrame(KDRect(Metric::CommonLeftMargin, 60, bounds().width() - 2 * Metric::CommonLeftMargin, 30), force);
-}
-
-WifiPasswordController::WifiPasswordController(Responder * parentResponder, InputEventHandlerDelegate * inputEventHandlerDelegate) :
+WifiPasswordController::WifiPasswordController(Responder * parentResponder) :
   ViewController(parentResponder),
-  m_view(this, inputEventHandlerDelegate),
+  m_view(this),
   m_ssid{0},
-  m_letters(true)
+  m_password{0},
+  m_page(0),
+  m_row(0),
+  m_column(0)
 {
-}
-
-void WifiPasswordController::setLetters(bool letters) {
-  m_letters = letters;
-  m_view.setLetters(letters);
-  AppsContainer::sharedAppsContainer()->setShiftAlphaStatus(letters ? Ion::Events::ShiftAlphaStatus::AlphaLock : Ion::Events::ShiftAlphaStatus::Default);
-}
-
-/* La touche alpha devient un simple interrupteur lettres / chiffres :
- * plus besoin de connaître les doubles appuis de la NumWorks. */
-bool WifiPasswordController::textFieldDidReceiveEvent(TextField * textField, Ion::Events::Event event) {
-  if (event == Ion::Events::Alpha) {
-    setLetters(!m_letters);
-    return true;
-  }
-  return false;
 }
 
 const char * WifiPasswordController::title() { return "Wi-Fi"; }
 
 void WifiPasswordController::setNetwork(const char * ssid) {
   strlcpy(m_ssid, ssid, sizeof(m_ssid));
-  m_view.setSsid(ssid);
-  m_view.textField()->setText("");
+  m_password[0] = 0;
+  m_page = 0; m_row = 0; m_column = 0;
 }
 
-void WifiPasswordController::didBecomeFirstResponder() {
-  // Verrou alpha en minuscules : les touches tapent des lettres sans appuyer sur alpha
-  setLetters(true);
-  m_view.textField()->setEditing(true);
-  Container::activeApp()->setFirstResponder(m_view.textField());
+void WifiPasswordController::viewWillAppear() {
+  ViewController::viewWillAppear();
+  AppsContainer::sharedAppsContainer()->setShiftAlphaStatus(Ion::Events::ShiftAlphaStatus::Default);
+  m_view.reload();
+}
+
+void WifiPasswordController::append(const char * text) {
+  size_t len = strlen(m_password), add = strlen(text);
+  if (len + add < sizeof(m_password)) {
+    memcpy(m_password + len, text, add + 1);
+  }
+}
+
+void WifiPasswordController::backspace() {
+  size_t len = strlen(m_password);
+  if (len == 0) return;
+  len--;
+  while (len > 0 && (m_password[len] & 0xC0) == 0x80) len--;   // caractère UTF-8 entier
+  m_password[len] = 0;
+}
+
+void WifiPasswordController::leave() {
+  AppsContainer::sharedAppsContainer()->setShiftAlphaStatus(Ion::Events::ShiftAlphaStatus::Default);
+  static_cast<StackViewController *>(parentResponder())->pop();
+}
+
+void WifiPasswordController::connect() {
+  hal_wifi_connect(m_ssid, m_password);
+  leave();
 }
 
 bool WifiPasswordController::handleEvent(Ion::Events::Event event) {
-  if (event == Ion::Events::Back || event == Ion::Events::Left) {
-    AppsContainer::sharedAppsContainer()->setShiftAlphaStatus(Ion::Events::ShiftAlphaStatus::Default);
-    static_cast<StackViewController *>(parentResponder())->pop();
+  /* Les touches shift et alpha produisent selon l'état des modificateurs des événements
+   * variés (« : » par exemple) : on regarde directement si la touche est enfoncée. */
+  Ion::Keyboard::State keys = Ion::Keyboard::scan();
+  bool modifierKey = keys.keyDown(Ion::Keyboard::Key::Shift) || keys.keyDown(Ion::Keyboard::Key::Alpha);
+  int rowLength = m_row == k_charRows ? k_actions : k_columns;
+  if (event == Ion::Events::Left) { m_column = (m_column + rowLength - 1) % rowLength; }
+  else if (event == Ion::Events::Right) { m_column = (m_column + 1) % rowLength; }
+  else if (event == Ion::Events::Up || event == Ion::Events::Down) {
+    int newRow = (m_row + (event == Ion::Events::Up ? k_charRows : 1)) % (k_charRows + 1);
+    // garder à peu près la même position horizontale entre la grille et la ligne d'actions
+    if (newRow == k_charRows && m_row != k_charRows) m_column = m_column * k_actions / k_columns;
+    else if (newRow != k_charRows && m_row == k_charRows) m_column = m_column * k_columns / k_actions + 1;
+    m_row = newRow;
+  } else if (event == Ion::Events::OK) {
+    if (m_row < k_charRows) {
+      char s[2] = {k_rows[m_page][m_row][m_column], 0};
+      append(s);
+    } else if (m_column == 0) { m_page = (m_page + 1) % k_pages; }
+    else if (m_column == 1) { append(" "); }
+    else if (m_column == 2) { backspace(); }
+    else { connect(); return true; }
+  } else if (event == Ion::Events::EXE) {
+    connect();
     return true;
+  } else if (event == Ion::Events::Backspace) {
+    backspace();
+  } else if (event == Ion::Events::Back) {
+    leave();
+    return true;
+  } else if (event == Ion::Events::Shift || event == Ion::Events::Alpha || modifierKey) {
+    // shift / alpha changent simplement de page (minuscules -> majuscules -> symboles)
+    m_page = (m_page + 1) % k_pages;
+    AppsContainer::sharedAppsContainer()->setShiftAlphaStatus(Ion::Events::ShiftAlphaStatus::Default);
+  } else {
+    // Un caractère tapé directement : chiffre du clavier ou texte venu du PC
+    const char * t = event.text();
+    if (t && t[0] && (unsigned char)t[0] >= 0x20 && (event == Ion::Events::ExternalText || strlen(t) == 1)) {
+      append(t);
+    } else {
+      return false;
+    }
   }
-  return false;
-}
-
-bool WifiPasswordController::textFieldShouldFinishEditing(TextField * textField, Ion::Events::Event event) {
-  return event == Ion::Events::OK || event == Ion::Events::EXE;
-}
-
-bool WifiPasswordController::textFieldDidFinishEditing(TextField * textField, const char * text, Ion::Events::Event event) {
-  AppsContainer::sharedAppsContainer()->setShiftAlphaStatus(Ion::Events::ShiftAlphaStatus::Default);
-  hal_wifi_connect(m_ssid, text);
-  static_cast<StackViewController *>(parentResponder())->pop();
-  return true;
-}
-
-bool WifiPasswordController::textFieldDidAbortEditing(TextField * textField) {
-  AppsContainer::sharedAppsContainer()->setShiftAlphaStatus(Ion::Events::ShiftAlphaStatus::Default);
-  static_cast<StackViewController *>(parentResponder())->pop();
+  m_view.reload();
   return true;
 }
 
@@ -136,7 +194,7 @@ bool WifiPasswordController::textFieldDidAbortEditing(TextField * textField) {
 WifiController::WifiController(Responder * parentResponder, InputEventHandlerDelegate * inputEventHandlerDelegate) :
   ViewController(parentResponder),
   m_selectableTableView(this, this, this),
-  m_passwordController(this, inputEventHandlerDelegate),
+  m_passwordController(this),
   m_timer(this),
   m_numberOfNetworks(0),
   m_scanPending(true),

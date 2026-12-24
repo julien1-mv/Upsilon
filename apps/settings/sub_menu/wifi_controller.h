@@ -19,39 +19,42 @@ private:
   char m_right[40];
 };
 
-class WifiPasswordController : public ViewController, public TextFieldDelegate {
+/* Saisie du mot de passe avec un clavier à l'écran : flèches pour choisir un caractère,
+ * OK pour le taper, EXE pour se connecter. Les chiffres du clavier et le texte tapé sur le PC
+ * (écran miroir, touche Inser) s'ajoutent aussi directement. */
+class WifiPasswordController : public ViewController {
 public:
-  WifiPasswordController(Responder * parentResponder, InputEventHandlerDelegate * inputEventHandlerDelegate);
+  WifiPasswordController(Responder * parentResponder);
   const char * title() override;
   View * view() override { return &m_view; }
   void setNetwork(const char * ssid);
-  void didBecomeFirstResponder() override;
+  void viewWillAppear() override;
   bool handleEvent(Ion::Events::Event event) override;
-  bool textFieldShouldFinishEditing(TextField * textField, Ion::Events::Event event) override;
-  bool textFieldDidReceiveEvent(TextField * textField, Ion::Events::Event event) override;
-  bool textFieldDidFinishEditing(TextField * textField, const char * text, Ion::Events::Event event) override;
-  bool textFieldDidAbortEditing(TextField * textField) override;
+  constexpr static int k_columns = 10;
+  constexpr static int k_charRows = 4;
+  constexpr static int k_actions = 4;   // page, espace, effacer, valider
+  constexpr static int k_pages = 3;
+  static const char * charsOfRow(int page, int row);
 private:
   class ContentView : public View {
   public:
-    ContentView(WifiPasswordController * controller, InputEventHandlerDelegate * inputEventHandlerDelegate);
+    ContentView(WifiPasswordController * controller) : View(), m_controller(controller) {}
     void drawRect(KDContext * ctx, KDRect rect) const override;
-    TextField * textField() { return &m_textField; }
-    void setSsid(const char * ssid);
-    void setLetters(bool letters) { m_letters = letters; markRectAsDirty(KDRect(0, 0, bounds().width(), 58)); }
+    void reload() { markRectAsDirty(bounds()); }
   private:
-    int numberOfSubviews() const override { return 1; }
-    View * subviewAtIndex(int index) override { return &m_textField; }
-    void layoutSubviews(bool force = false) override;
-    TextField m_textField;
-    char m_buffer[65];
-    char m_ssid[33];
-    bool m_letters;
+    WifiPasswordController * m_controller;
   };
-  void setLetters(bool letters);
+  friend class ContentView;
+  void append(const char * text);
+  void backspace();
+  void connect();
+  void leave();
   ContentView m_view;
-  bool m_letters;
   char m_ssid[33];
+  char m_password[64];
+  int m_page;      // 0 : minuscules, 1 : majuscules, 2 : symboles
+  int m_row;       // 0..3 caractères, 4 : actions
+  int m_column;
 };
 
 class WifiController : public ViewController, public SimpleListViewDataSource, public SelectableTableViewDataSource {
