@@ -1,4 +1,10 @@
 #include "apps_container.h"
+#ifdef ESP32_CALC
+extern "C" void esp_rom_printf(const char *, ...);
+#define ESP32_TRACE(m) esp_rom_printf("[upsilon] %s\n", m)
+#else
+#define ESP32_TRACE(m)
+#endif
 #include "apps_container_storage.h"
 #include "global_preferences.h"
 #include "exam_mode_configuration.h"
@@ -25,7 +31,9 @@ static AppsContainerStorage * g_appsContainerStorage = nullptr;
 
 AppsContainer * AppsContainer::sharedAppsContainer() {
   if (!g_appsContainerStorage) {
+    ESP32_TRACE("construction AppsContainer...");
     g_appsContainerStorage = new (g_appsContainerStorageRaw) AppsContainerStorage();
+    ESP32_TRACE("AppsContainer construit");
   }
   return g_appsContainerStorage;
 }
@@ -337,16 +345,19 @@ bool AppsContainer::switchTo(App::Snapshot * snapshot) {
 }
 
 void AppsContainer::run() {
+  ESP32_TRACE("run: debut");
   KDRect screenRect = KDRect(0, 0, Ion::Display::Width, Ion::Display::Height);
   window()->setFrame(screenRect, false);
   /* We push a white screen here, because fetching the exam mode takes some time
    * and it is visible when reflashing a N0100 (there is some noise on the
    * screen before the logo appears). */
   Ion::Display::pushRectUniform(screenRect, KDColorWhite);
+  ESP32_TRACE("run: ecran blanc");
   if (GlobalPreferences::sharedGlobalPreferences()->isInExamMode()) {
     activateExamMode(GlobalPreferences::sharedGlobalPreferences()->examMode());
   }
   refreshPreferences();
+  ESP32_TRACE("run: preferences");
 
   /* ExceptionCheckpoint stores the value of the stack pointer when setjump is
    * called. During a longjump, the stack pointer is set to this stored stack
@@ -358,6 +369,7 @@ void AppsContainer::run() {
     /* Normal execution. The exception checkpoint must be created before
      * switching to the first app, because the first app might create nodes on
      * the pool. */
+    ESP32_TRACE("run: switchTo app initiale");
     bool switched;
     if (m_startAppSnapshot != nullptr) {
       switched = switchTo(m_startAppSnapshot);
@@ -365,6 +377,7 @@ void AppsContainer::run() {
       switched = switchTo(initialAppSnapshot());
     }
 
+    ESP32_TRACE("run: app initiale ok");
     assert(switched);
     (void) switched; // Silence compilation warning about unused variable.
   } else {
@@ -389,6 +402,7 @@ void AppsContainer::run() {
     Poincare::Tidy();
     s_activeApp->displayWarning(I18n::Message::PoolMemoryFull1, I18n::Message::PoolMemoryFull2, true);
   }
+  ESP32_TRACE("run: boucle principale");
   Container::run();
   switchTo(nullptr);
 }

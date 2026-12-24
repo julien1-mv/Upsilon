@@ -1,7 +1,14 @@
+#ifdef ESP32_CALC
+/* ESP32 : le <cmath> de GCC 13 réinclut <math.h> ; il doit toujours atteindre celui de newlib */
+#include_next <math.h>
+#endif
+
 #ifndef LIBA_BRIDGE_MATH_H
 #define LIBA_BRIDGE_MATH_H
 
+#ifndef ESP32_CALC
 #include_next <math.h>
+#endif
 
 #define	M_E		2.7182818284590452354	/* e */
 #define	M_LOG2E		1.4426950408889634074	/* log 2e */

@@ -7,7 +7,7 @@
 
 LIBA_BEGIN_DECLS
 
-#if (__GLIBC__ || __MINGW32__ || _FXCG || NSPIRE_NEWLIB)
+#if (__GLIBC__ || __MINGW32__ || _FXCG || NSPIRE_NEWLIB || ESP32_CALC)
 size_t strlcat(char * dst, const char * src, size_t dstSize);
 size_t strlcpy(char * dst, const char * src, size_t len);
 char *strdup(const char *s);

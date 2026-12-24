@@ -2,18 +2,35 @@
 #include "global_preferences.h"
 #include <poincare/init.h>
 #include <string.h>
+#ifdef ESP32_CALC
+extern "C" void esp_rom_printf(const char *, ...);
+#define T(m) esp_rom_printf("[upsilon] %s\n", m)
+#else
+#define T(m)
+#endif
 
+#ifndef DUMMY_MAIN
 #define DUMMY_MAIN 0
+#endif
 #if DUMMY_MAIN
+#include <kandinsky/ion_context.h>
+#include <kandinsky/font.h>
 
+/* Test du portage ESP32 : couche ion + kandinsky (polices) sans les apps */
 void ion_main(int argc, const char * const argv[]) {
-  // Initialize the backlight
   Ion::Backlight::init();
+  KDContext * ctx = KDIonContext::sharedContext();
+  ctx->fillRect(KDRect(0, 0, Ion::Display::Width, Ion::Display::Height), KDColorWhite);
+  ctx->fillRect(KDRect(0, 0, Ion::Display::Width, 18), KDColor::RGB24(0xFFB734));
+  ctx->drawString("TEST PORTAGE ESP32", KDPoint(90, 1), KDFont::SmallFont, KDColorWhite, KDColor::RGB24(0xFFB734));
+  ctx->drawString("kandinsky + ion : OK", KDPoint(40, 100), KDFont::LargeFont, KDColorBlack, KDColorWhite);
+  int n = 0;
   while (1) {
-    Ion::Display::pushRectUniform(KDRect(0,0,10,10), KDColorRed);
-    Ion::Timing::msleep(100);
-    Ion::Display::pushRectUniform(KDRect(0,0,10,10), KDColorBlue);
-    Ion::Timing::msleep(100);
+    ctx->fillRect(KDRect(150, 150, 20, 20), (n & 1) ? KDColorRed : KDColorBlue);
+    T(n & 1 ? "dummy: rouge" : "dummy: bleu");
+    Ion::Keyboard::scan();   // envoie l'image à l'écran
+    Ion::Timing::msleep(500);
+    n++;
   }
 }
 
@@ -94,8 +111,10 @@ void ion_main(int argc, const char * const argv[]) {
   volatile int stackTop;
   Ion::setStackStart((void *)(&stackTop));
 #endif
+  T("main: stack ok");
 
   Ion::updateSlotInfo();
+  T("main: slot ok");
 
   AppsContainer::sharedAppsContainer()->run();
 }

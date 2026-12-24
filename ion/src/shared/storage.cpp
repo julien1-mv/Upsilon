@@ -6,7 +6,11 @@
 
 namespace Ion {
 
-#ifdef __APPLE__
+#if defined(ESP32_CALC)
+/* ESP32 : section normale (.bss -> PSRAM). Une section ".static_storage" orpheline
+ * atterrit derriere .flash.rodata, donc dans la flash en lecture seule. */
+uint32_t staticStorageArea[sizeof(Storage)/sizeof(uint32_t)] = {0};
+#elif defined(__APPLE__)
 uint32_t __attribute__((section("__DATA,.static_storage"))) staticStorageArea[sizeof(Storage)/sizeof(uint32_t)] = {0};
 #else
 uint32_t __attribute__((section(".static_storage"))) staticStorageArea[sizeof(Storage)/sizeof(uint32_t)] = {0};

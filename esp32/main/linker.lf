@@ -1,0 +1,12 @@
+# Variables statiques d'Upsilon (apps, tas Python...) en PSRAM,
+# sauf l'image de l'écran (framebuffer.o) qui reste en RAM interne
+[scheme:epsilon_extram]
+entries:
+    bss -> extern_ram
+    common -> extern_ram
+
+[mapping:epsilon]
+archive: libepsilon.a
+entries:
+    framebuffer (default)
+    * (epsilon_extram)
