@@ -14,6 +14,7 @@
 #include "esp_event.h"
 #include "esp_netif.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "esp_heap_caps.h"
 #include "esp_http_client.h"
 #include "esp_crt_bundle.h"
@@ -415,13 +416,21 @@ static void ai_run(void)
     esp_http_client_set_header(c, "x-goog-api-key", s_key);
     esp_http_client_set_post_field(c, body, strlen(body));
     ESP_LOGI(TAG, "requête IA (%d octets) vers %s", (int)strlen(body), s_model);
+    int64_t t0 = esp_timer_get_time();
     esp_err_t err = esp_http_client_perform(c);
+    int secondes = (int)((esp_timer_get_time() - t0) / 1000000);
     int code = esp_http_client_get_status_code(c);
     esp_http_client_cleanup(c);
     s_resp[s_resp_len] = 0;
-    ESP_LOGI(TAG, "réponse HTTP %d, %d octets", code, s_resp_len);
+    ESP_LOGI(TAG, "réponse HTTP %d, %d octets en %d s (%s), RAM interne libre %u", code, s_resp_len, secondes,
+             esp_err_to_name(err), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
 
-    if (err != ESP_OK) { set_result("Pas de réponse du serveur. Vérifie le Wi-Fi."); goto end; }
+    if (err != ESP_OK) {
+        char tmp[160];
+        snprintf(tmp, sizeof tmp, "Pas de réponse du serveur après %d s (%s).", secondes, esp_err_to_name(err));
+        set_result(tmp);
+        goto end;
+    }
     cJSON *r = cJSON_Parse(s_resp);
     if (code != 200) {
         const cJSON *m = r ? cJSON_GetObjectItem(cJSON_GetObjectItem(r, "error"), "message") : NULL;
