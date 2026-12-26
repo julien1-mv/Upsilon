@@ -372,18 +372,62 @@ static const char *SYSTEM_PROMPT =
     "« Résultat : ». N'utilise ni LaTeX, ni Markdown, ni astérisques. Écris les maths en texte simple "
     "avec ces notations : x^2, sqrt(x), exp(x), ln(x), int(f(x),x,a,b), d/dx, pi, inf, *, /, ( ).";
 
+static int s_res_len;            // longueur du texte déjà affichable dans s_result
+static int64_t s_t0;
+static bool s_first_text;
+
+/* Réponse en flux (SSE) : chaque ligne « data: {...} » apporte un morceau de texte,
+ * ajouté aussitôt au résultat pour que la calculatrice l'affiche au fur et à mesure. */
+static void stream_line(char *line)
+{
+    if (strncmp(line, "data:", 5)) return;
+    cJSON *r = cJSON_Parse(line + 5);
+    if (!r) return;
+    const cJSON *cand = cJSON_GetArrayItem(cJSON_GetObjectItem(r, "candidates"), 0);
+    const cJSON *ps = cand ? cJSON_GetObjectItem(cJSON_GetObjectItem(cand, "content"), "parts") : NULL;
+    const cJSON *p;
+    cJSON_ArrayForEach(p, ps) {
+        if (cJSON_IsTrue(cJSON_GetObjectItem(p, "thought"))) continue;   // réflexion interne du modèle
+        const cJSON *t = cJSON_GetObjectItem(p, "text");
+        if (!cJSON_IsString(t) || s_res_len >= RESULT_MAX - 16) continue;
+        if (!s_first_text) {
+            s_first_text = true;
+            ESP_LOGI(TAG, "HTTP : premier texte après %d s", (int)((esp_timer_get_time() - s_t0) / 1000000));
+        }
+        // Écrit après la fin actuelle puis avance : le tampon est rempli de zéros, la lecture reste sûre
+        s_res_len += hal_text_for_display(t->valuestring, s_result + s_res_len, RESULT_MAX - s_res_len);
+    }
+    cJSON_Delete(r);
+}
+
 static esp_err_t on_http(esp_http_client_event_t *ev)
 {
     switch (ev->event_id) {   // étapes de l'échange, pour le journal
         case HTTP_EVENT_ON_CONNECTED: ESP_LOGI(TAG, "HTTP : connecté au serveur"); break;
         case HTTP_EVENT_HEADERS_SENT: ESP_LOGI(TAG, "HTTP : question envoyée, attente de la réponse"); break;
-        case HTTP_EVENT_ON_HEADER: if (s_resp_len == 0 && !strcasecmp(ev->header_key, "content-type")) ESP_LOGI(TAG, "HTTP : en-têtes de réponse reçus"); break;
+        case HTTP_EVENT_ON_HEADER:
+            if (!strcasecmp(ev->header_key, "content-type"))
+                ESP_LOGI(TAG, "HTTP : en-têtes reçus après %d s", (int)((esp_timer_get_time() - s_t0) / 1000000));
+            break;
         default: break;
     }
     if (ev->event_id == HTTP_EVENT_ON_DATA && s_resp) {
         int n = ev->data_len;
         if (s_resp_len + n > RESP_MAX - 1) n = RESP_MAX - 1 - s_resp_len;
         if (n > 0) { memcpy(s_resp + s_resp_len, ev->data, n); s_resp_len += n; }
+        s_resp[s_resp_len] = 0;
+        if (esp_http_client_get_status_code(ev->client) == 200) {
+            // Traite les lignes complètes et garde le reste pour le morceau suivant
+            char *start = s_resp, *nl;
+            while ((nl = strchr(start, '\n'))) {
+                *nl = 0;
+                if (nl > start && nl[-1] == '\r') nl[-1] = 0;
+                stream_line(start);
+                start = nl + 1;
+            }
+            s_resp_len = strlen(start);
+            memmove(s_resp, start, s_resp_len + 1);
+        }
     }
     return ESP_OK;
 }
@@ -397,6 +441,9 @@ static void ai_run(void)
 {
     s_resp = heap_caps_malloc(RESP_MAX, MALLOC_CAP_SPIRAM);
     s_resp_len = 0;
+    memset(s_result, 0, RESULT_MAX);
+    s_res_len = 0;
+    s_first_text = false;
     char *body = NULL;
     int state = HAL_AI_ERROR;
     if (!s_resp) { set_result("Mémoire insuffisante."); goto end; }
@@ -419,7 +466,7 @@ static void ai_run(void)
     cJSON_Delete(root);
 
     char url[192];
-    snprintf(url, sizeof url, "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent", s_model);
+    snprintf(url, sizeof url, "https://generativelanguage.googleapis.com/v1beta/models/%s:streamGenerateContent?alt=sse", s_model);
     esp_http_client_config_t cfg = { .url = url, .method = HTTP_METHOD_POST, .event_handler = on_http,
                                      .crt_bundle_attach = esp_crt_bundle_attach, .timeout_ms = 180000,
                                      .buffer_size = 4096, .buffer_size_tx = 2048,
@@ -429,24 +476,32 @@ static void ai_run(void)
     esp_http_client_set_header(c, "x-goog-api-key", s_key);
     esp_http_client_set_post_field(c, body, strlen(body));
     ESP_LOGI(TAG, "requête IA (%d octets) vers %s", (int)strlen(body), s_model);
-    int64_t t0 = esp_timer_get_time();
+    s_t0 = esp_timer_get_time();
     esp_err_t err = esp_http_client_perform(c);
-    int secondes = (int)((esp_timer_get_time() - t0) / 1000000);
+    int secondes = (int)((esp_timer_get_time() - s_t0) / 1000000);
     int code = esp_http_client_get_status_code(c);
     esp_http_client_cleanup(c);
     s_resp[s_resp_len] = 0;
     ESP_LOGI(TAG, "réponse HTTP %d, %d octets en %d s (%s), RAM interne libre %u", code, s_resp_len, secondes,
              esp_err_to_name(err), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
 
+    if (err != ESP_OK && s_res_len > 0) {
+        // Coupure en cours de route : on garde ce qui est arrivé
+        strncat(s_result, "\n(réponse interrompue)", RESULT_MAX - 1 - s_res_len);
+        state = HAL_AI_DONE;
+        goto end;
+    }
     if (err != ESP_OK) {
         char tmp[160];
         snprintf(tmp, sizeof tmp, "Pas de réponse du serveur après %d s (%s).", secondes, esp_err_to_name(err));
         set_result(tmp);
         goto end;
     }
+    if (code == 200 && s_resp_len > 0) stream_line(s_resp);   // dernière ligne sans retour à la ligne
     cJSON *r = cJSON_Parse(s_resp);
     if (code != 200) {
-        const cJSON *m = r ? cJSON_GetObjectItem(cJSON_GetObjectItem(r, "error"), "message") : NULL;
+        const cJSON *e = cJSON_IsArray(r) ? cJSON_GetArrayItem(r, 0) : r;   // le flux renvoie parfois [ {...} ]
+        const cJSON *m = e ? cJSON_GetObjectItem(cJSON_GetObjectItem(e, "error"), "message") : NULL;
         char tmp[300];
         snprintf(tmp, sizeof tmp, "Erreur %d du service IA%s%s", code, cJSON_IsString(m) ? " : " : ".",
                  cJSON_IsString(m) ? m->valuestring : "");
@@ -454,23 +509,9 @@ static void ai_run(void)
         cJSON_Delete(r);
         goto end;
     }
-    const cJSON *cand = r ? cJSON_GetArrayItem(cJSON_GetObjectItem(r, "candidates"), 0) : NULL;
-    const cJSON *ps = cand ? cJSON_GetObjectItem(cJSON_GetObjectItem(cand, "content"), "parts") : NULL;
-    s_result[0] = 0;
-    const cJSON *p;
-    cJSON_ArrayForEach(p, ps) {
-        if (cJSON_IsTrue(cJSON_GetObjectItem(p, "thought"))) continue;   // réflexion interne du modèle
-        const cJSON *t = cJSON_GetObjectItem(p, "text");
-        if (cJSON_IsString(t)) strncat(s_result, t->valuestring, RESULT_MAX - 1 - strlen(s_result));
-    }
     cJSON_Delete(r);
-    if (!s_result[0]) set_result("Réponse vide du service IA.");
-    else {
-        // Accents et signes adaptés aux polices de la calculatrice
-        char *tmp = heap_caps_malloc(RESULT_MAX, MALLOC_CAP_SPIRAM);
-        if (tmp) { memcpy(tmp, s_result, RESULT_MAX); set_result(tmp); heap_caps_free(tmp); }
-        state = HAL_AI_DONE;
-    }
+    if (s_res_len == 0) set_result("Réponse vide du service IA.");
+    else state = HAL_AI_DONE;
 
 end:
     if (body) cJSON_free(body);
@@ -493,4 +534,5 @@ int hal_ai_request(const char *prompt)
 }
 
 int hal_ai_state(void) { return s_ai_state; }
+int hal_ai_partial_length(void) { return s_res_len; }
 const char *hal_ai_result(void) { return s_result ? s_result : ""; }

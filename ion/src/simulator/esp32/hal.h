@@ -52,6 +52,8 @@ bool hal_ai_has_key(void);
 /* Lance la requête en arrière-plan (renvoie -1 si une requête est déjà en cours). */
 int hal_ai_request(const char * prompt);
 int hal_ai_state(void);
+/* Longueur du texte déjà reçu (la réponse arrive au fur et à mesure). */
+int hal_ai_partial_length(void);
 /* Texte de la réponse (HAL_AI_DONE) ou message d'erreur (HAL_AI_ERROR), en UTF-8. */
 const char * hal_ai_result(void);
 #ifdef __cplusplus

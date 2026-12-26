@@ -30,7 +30,7 @@ private:
   public:
     ContentView();
     void setHeader(const char * expression);
-    void setText(const char * text);   // le texte doit rester valide (tampon de la couche réseau)
+    void setText(const char * text, bool keepScroll = false);   // le texte doit rester valide (tampon de la couche réseau)
     void setWaiting(int dots) { m_waitingDots = dots; markRectAsDirty(bounds()); }
     bool scroll(int delta);
     void drawRect(KDContext * ctx, KDRect rect) const override;
@@ -52,6 +52,7 @@ private:
   bool m_waiting;
   int m_dots;
   uint64_t m_start;
+  int m_shownLength;
 };
 
 }

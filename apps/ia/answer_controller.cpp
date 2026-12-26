@@ -28,10 +28,10 @@ void AnswerController::ContentView::setHeader(const char * expression) {
   hal_text_for_display(expression, m_header, sizeof(m_header));
 }
 
-void AnswerController::ContentView::setText(const char * text) {
+void AnswerController::ContentView::setText(const char * text, bool keepScroll) {
   m_text = text;
   m_waitingDots = -1;
-  m_firstLine = 0;
+  if (!keepScroll) { m_firstLine = 0; }
   wrap();
   markRectAsDirty(bounds());
 }
@@ -139,6 +139,7 @@ void AnswerController::ask(const char * title, const char * expression, const ch
   snprintf(header, sizeof(header), "%s : %s", title, expression);
   m_view.setHeader(header);
   m_dots = 0;
+  m_shownLength = 0;
   m_start = Ion::Timing::millis();
   m_waiting = true;
   m_view.setWaiting(0);
@@ -165,8 +166,12 @@ void AnswerController::tick() {
   int s = hal_ai_state();
   if (s == HAL_AI_DONE || s == HAL_AI_ERROR) {
     m_waiting = false;
-    m_view.setText(hal_ai_result());
-  } else {
+    m_view.setText(hal_ai_result(), m_shownLength > 0);
+  } else if (hal_ai_partial_length() > m_shownLength) {
+    // La réponse arrive : on l'affiche au fur et à mesure (la vue garde sa position de défilement)
+    m_shownLength = hal_ai_partial_length();
+    m_view.setText(hal_ai_result(), true);
+  } else if (m_shownLength == 0) {
     int seconds = (int)((Ion::Timing::millis() - m_start) / 1000);
     if (seconds != m_dots) { m_dots = seconds; m_view.setWaiting(seconds); }
   }
