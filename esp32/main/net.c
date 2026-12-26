@@ -96,7 +96,7 @@ static void remove_net(const char *ssid)
  * La tâche d'Upsilon a sa pile en PSRAM : elle ne doit jamais toucher la flash (NVS,
  * initialisation du Wi-Fi...), car la PSRAM devient inaccessible pendant ces opérations.
  * Tout passe donc par cette tâche, dont la pile est en RAM interne. */
-enum { CMD_SCAN, CMD_CONNECT, CMD_SAVE, CMD_ADD_NET, CMD_DEL_NET, CMD_AUTO };
+enum { CMD_SCAN, CMD_CONNECT, CMD_SAVE, CMD_ADD_NET, CMD_DEL_NET, CMD_AUTO, CMD_PCSCAN };
 typedef struct { int cmd; char k[8]; char v[128]; char v2[65]; } net_cmd_t;
 static void net_task(void *arg);
 static QueueHandle_t s_queue;
@@ -256,6 +256,13 @@ static void net_task(void *arg)
             remove_net(c.v);
             save_nets();
             if (!strcmp(c.v, s_ssid)) { s_status = HAL_WIFI_OFF; esp_wifi_disconnect(); s_ssid[0] = 0; auto_connect(); }
+        } else if (c.cmd == CMD_PCSCAN) {
+            // Recherche demandée par l'atelier PC : une ligne par réseau, puis SCANFIN
+            static hal_wifi_network_t found[20];
+            int n = do_scan(found, 20);
+            for (int i = 0; i < n; i++)
+                ESP_LOGI(TAG, "SCAN %d|%d|%d|%s", found[i].rssi, found[i].secure ? 1 : 0, find_net(found[i].ssid) >= 0 ? 1 : 0, found[i].ssid);
+            ESP_LOGI(TAG, "SCANFIN");
         } else if (c.cmd == CMD_AUTO) {
             auto_connect();
         } else if (c.cmd == CMD_SAVE) {
@@ -317,6 +324,11 @@ void net_config_line(const char *line)
     } else if (!strncmp(line, "WIFIDEL=", 8)) {
         post(CMD_DEL_NET, NULL, line + 8);
         ESP_LOGI(TAG, "OK reseau supprime %s", line + 8);
+    } else if (!strcmp(line, "SCAN?")) {
+        post(CMD_PCSCAN, NULL, NULL);
+    } else if (!strncmp(line, "CONNECTER=", 10)) {   // réseau déjà enregistré
+        hal_wifi_connect(line + 10, NULL);
+        ESP_LOGI(TAG, "OK connexion %s", line + 10);
     } else if (!strcmp(line, "ETAT?")) {
         ESP_LOGI(TAG, "ETAT wifi=%s|actif=%s|ip=%s|cle=%s|modele=%s", status_name(s_status), s_ssid, s_ip,
                  s_key[0] ? "oui" : "non", s_model);
