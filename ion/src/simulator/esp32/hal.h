@@ -57,6 +57,12 @@ const char * hal_ui(const char * in);
 enum { HAL_AI_IDLE = 0, HAL_AI_RUNNING = 1, HAL_AI_DONE = 2, HAL_AI_ERROR = 3 };
 bool hal_ai_has_key(void);
 /* Lance la requête en arrière-plan (renvoie -1 si une requête est déjà en cours). */
+#define HAL_AI_ERR_BUSY   (-1)
+#define HAL_AI_ERR_NOKEY  (-2)
+#define HAL_AI_ERR_NOWIFI (-3)
+/* Langue de la réponse (code ISO 639-1 : "fr", "en"...) et mot qui ouvre la dernière ligne. */
+void hal_ai_set_language(const char * iso, const char * result_word);
+/* 0 si la question part ; sinon HAL_AI_ERR_* (le texte d'erreur est affiché par l'appli). */
 int hal_ai_request(const char * prompt);
 int hal_ai_state(void);
 /* Longueur du texte déjà reçu (la réponse arrive au fur et à mesure). */

@@ -1,4 +1,6 @@
 #include "answer_controller.h"
+#include <apps/global_preferences.h>
+#include <apps/i18n.h>
 #include "ion/src/simulator/esp32/hal.h"
 #include <escher/palette.h>
 #include <escher/timer_manager.h>
@@ -98,8 +100,8 @@ void AnswerController::ContentView::drawRect(KDContext * ctx, KDRect rect) const
   if (m_waitingDots >= 0) {
     char msg[48];
     // Le minuteur tourne toutes les ~300 ms : on affiche aussi les secondes écoulées
-    snprintf(msg, sizeof(msg), "L'IA réfléchit%.*s  %d s", m_waitingDots % 4, "...", m_waitingDots);
-    ctx->drawString(hal_ui(msg), KDPoint(Metric::CommonLeftMargin, k_headerHeight + 30), KDFont::LargeFont, Palette::PrimaryText, Palette::BackgroundHard);
+    snprintf(msg, sizeof(msg), "%s%.*s  %d s", I18n::translate(I18n::Message::IaThinking), m_waitingDots % 4, "...", m_waitingDots);
+    ctx->drawString(msg, KDPoint(Metric::CommonLeftMargin, k_headerHeight + 30), KDFont::LargeFont, Palette::PrimaryText, Palette::BackgroundHard);
     return;
   }
   int n = visibleLines();
@@ -107,7 +109,7 @@ void AnswerController::ContentView::drawRect(KDContext * ctx, KDRect rect) const
     int l = m_firstLine + i;
     const char * s = m_lineStart[l];
     int len = m_lineEnd[l] - s;
-    const char * resultat = hal_ui("Résultat");
+    const char * resultat = I18n::translate(I18n::Message::IaResultWord);
     bool result = strncmp(s, resultat, strlen(resultat)) == 0;
     ctx->drawString(s, KDPoint(Metric::CommonLeftMargin, k_headerHeight + 4 + i * lh), k_font,
                     result ? Palette::AccentText : Palette::PrimaryText, Palette::BackgroundHard, len);
@@ -143,11 +145,15 @@ void AnswerController::ask(const char * title, const char * expression, const ch
   m_start = Ion::Timing::millis();
   m_waiting = true;
   m_view.setWaiting(0);
-  if (hal_ai_request(prompt) < 0) {
+  // Langue de la réponse = langue choisie dans Paramètres
+  hal_ai_set_language(I18n::LanguageISO6391Codes[(int)GlobalPreferences::sharedGlobalPreferences()->language()],
+                      I18n::translate(I18n::Message::IaResultWord));
+  int r = hal_ai_request(prompt);
+  if (r < 0) {
     m_waiting = false;
-    static char busy[96];
-    hal_text_for_display("Une question est déjà en cours, patiente un instant.", busy, sizeof(busy));
-    m_view.setText(busy);
+    I18n::Message m = r == HAL_AI_ERR_NOKEY ? I18n::Message::IaNoKey
+                    : r == HAL_AI_ERR_NOWIFI ? I18n::Message::IaNoWifi : I18n::Message::IaBusy;
+    m_view.setText(I18n::translate(m));
   }
 }
 

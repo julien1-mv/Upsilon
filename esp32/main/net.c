@@ -384,12 +384,40 @@ static char *s_result;     // en PSRAM : texte de la réponse ou message d'erreu
 static char *s_resp;
 static int s_resp_len;
 
-static const char *SYSTEM_PROMPT =
-    "Tu es l'assistant d'une calculatrice scientifique (écran de 320x240 pixels, peu de place). "
-    "Réponds en français. Résous l'exercice demandé étape par étape, de façon concise : "
-    "une étape par ligne, au maximum une quinzaine de lignes, puis une dernière ligne qui commence par "
-    "« Résultat : ». N'utilise ni LaTeX, ni Markdown, ni astérisques. Écris les maths en texte simple "
-    "avec ces notations : x^2, sqrt(x), exp(x), ln(x), int(f(x),x,a,b), d/dx, pi, inf, *, /, ( ).";
+/* Langue choisie dans Paramètres : la réponse et les messages d'erreur suivent. */
+static char s_lang[4] = "fr";
+static char s_result_word[48] = "Résultat";
+static char s_system_prompt[900];
+
+static const char *lang_name(void)
+{
+    static const char *const k[][2] = {
+        {"fr", "French"}, {"en", "English"}, {"de", "German"}, {"es", "Spanish"},
+        {"it", "Italian"}, {"nl", "Dutch"}, {"pt", "Portuguese"}, {"hu", "Hungarian"},
+    };
+    for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) if (!strcmp(s_lang, k[i][0])) return k[i][1];
+    return "English";
+}
+static bool fr(void) { return !strcmp(s_lang, "fr"); }
+
+void hal_ai_set_language(const char *iso, const char *result_word)
+{
+    if (s_ai_state == HAL_AI_RUNNING) return;
+    if (iso) strlcpy(s_lang, iso, sizeof s_lang);
+    if (result_word) strlcpy(s_result_word, result_word, sizeof s_result_word);
+}
+
+static const char *system_prompt(void)
+{
+    snprintf(s_system_prompt, sizeof s_system_prompt,
+        "You are the assistant of a scientific calculator (320x240 pixel screen, very little room). "
+        "Always answer in %s. Solve the requested exercise step by step, concisely: "
+        "one step per line, about fifteen lines at most, then a last line that starts with \"%s:\". "
+        "Use no LaTeX, no Markdown and no asterisks. Write maths as plain text with these notations: "
+        "x^2, sqrt(x), exp(x), ln(x), int(f(x),x,a,b), d/dx, pi, inf, *, /, ( ).",
+        lang_name(), s_result_word);
+    return s_system_prompt;
+}
 
 static int s_res_len;            // longueur du texte déjà affichable dans s_result
 static int64_t s_t0;
@@ -465,12 +493,12 @@ static void ai_run(void)
     s_first_text = false;
     char *body = NULL;
     int state = HAL_AI_ERROR;
-    if (!s_resp) { set_result("Mémoire insuffisante."); goto end; }
+    if (!s_resp) { set_result(fr() ? "Mémoire insuffisante." : "Not enough memory."); goto end; }
 
     cJSON *root = cJSON_CreateObject();
     cJSON *sys = cJSON_AddObjectToObject(root, "systemInstruction");
     cJSON *sp = cJSON_AddArrayToObject(sys, "parts");
-    cJSON *spt = cJSON_CreateObject(); cJSON_AddStringToObject(spt, "text", SYSTEM_PROMPT); cJSON_AddItemToArray(sp, spt);
+    cJSON *spt = cJSON_CreateObject(); cJSON_AddStringToObject(spt, "text", system_prompt()); cJSON_AddItemToArray(sp, spt);
     cJSON *contents = cJSON_AddArrayToObject(root, "contents");
     cJSON *msg = cJSON_CreateObject(); cJSON_AddStringToObject(msg, "role", "user");
     cJSON *parts = cJSON_AddArrayToObject(msg, "parts");
@@ -506,13 +534,13 @@ static void ai_run(void)
 
     if (err != ESP_OK && s_res_len > 0) {
         // Coupure en cours de route : on garde ce qui est arrivé
-        strncat(s_result, "\n(réponse interrompue)", RESULT_MAX - 1 - s_res_len);
+        strncat(s_result, fr() ? "\n(réponse interrompue)" : "\n(answer interrupted)", RESULT_MAX - 1 - s_res_len);
         state = HAL_AI_DONE;
         goto end;
     }
     if (err != ESP_OK) {
         char tmp[160];
-        snprintf(tmp, sizeof tmp, "Pas de réponse du serveur après %d s (%s).", secondes, esp_err_to_name(err));
+        snprintf(tmp, sizeof tmp, fr() ? "Pas de réponse du serveur après %d s (%s)." : "No answer from the server after %d s (%s).", secondes, esp_err_to_name(err));
         set_result(tmp);
         goto end;
     }
@@ -522,14 +550,14 @@ static void ai_run(void)
         const cJSON *e = cJSON_IsArray(r) ? cJSON_GetArrayItem(r, 0) : r;   // le flux renvoie parfois [ {...} ]
         const cJSON *m = e ? cJSON_GetObjectItem(cJSON_GetObjectItem(e, "error"), "message") : NULL;
         char tmp[300];
-        snprintf(tmp, sizeof tmp, "Erreur %d du service IA%s%s", code, cJSON_IsString(m) ? " : " : ".",
+        snprintf(tmp, sizeof tmp, fr() ? "Erreur %d du service IA%s%s" : "AI service error %d%s%s", code, cJSON_IsString(m) ? " : " : ".",
                  cJSON_IsString(m) ? m->valuestring : "");
         set_result(tmp);
         cJSON_Delete(r);
         goto end;
     }
     cJSON_Delete(r);
-    if (s_res_len == 0) set_result("Réponse vide du service IA.");
+    if (s_res_len == 0) set_result(fr() ? "Réponse vide du service IA." : "Empty answer from the AI service.");
     else state = HAL_AI_DONE;
 
 end:
@@ -540,12 +568,12 @@ end:
 
 int hal_ai_request(const char *prompt)
 {
-    if (s_ai_state == HAL_AI_RUNNING) return -1;
+    if (s_ai_state == HAL_AI_RUNNING) return HAL_AI_ERR_BUSY;
     if (!s_prompt) s_prompt = heap_caps_malloc(4096, MALLOC_CAP_SPIRAM);
     if (!s_result) s_result = heap_caps_malloc(RESULT_MAX, MALLOC_CAP_SPIRAM);
     if (!s_prompt || !s_result) return -1;
-    if (!s_key[0]) { set_result("Aucune clé IA. Envoie-la depuis le PC avec cle_ia.bat."); s_ai_state = HAL_AI_ERROR; return 0; }
-    if (s_status != HAL_WIFI_CONNECTED) { set_result("Pas de Wi-Fi. Connecte-toi dans Paramètres > Wi-Fi."); s_ai_state = HAL_AI_ERROR; return 0; }
+    if (!s_key[0]) return HAL_AI_ERR_NOKEY;
+    if (s_status != HAL_WIFI_CONNECTED) return HAL_AI_ERR_NOWIFI;
     strncpy(s_prompt, prompt, 4095); s_prompt[4095] = 0;
     s_ai_state = HAL_AI_RUNNING;
     post(CMD_AI, NULL, NULL);

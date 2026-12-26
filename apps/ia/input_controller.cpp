@@ -26,8 +26,8 @@ void InputController::ContentView::drawRect(KDContext * ctx, KDRect rect) const 
   // Cadre de saisie
   ctx->fillRect(KDRect(Metric::CommonLeftMargin - 1, k_fieldTop - 1, w - 2 * Metric::CommonLeftMargin + 2, k_fieldHeight + 2), Palette::ListCellBorder);
   ctx->fillRect(KDRect(Metric::CommonLeftMargin, k_fieldTop, w - 2 * Metric::CommonLeftMargin, k_fieldHeight), Palette::BackgroundHard);
-  ctx->drawString(hal_ui("EXE : envoyer à l'IA      x,n,t : la variable x"), KDPoint(Metric::CommonLeftMargin, k_fieldTop + k_fieldHeight + 12), KDFont::SmallFont, Palette::SecondaryText, Palette::BackgroundApps);
-  ctx->drawString(hal_ui("boîte à outils : dérivée, intégrale, ..."), KDPoint(Metric::CommonLeftMargin, k_fieldTop + k_fieldHeight + 30), KDFont::SmallFont, Palette::SecondaryText, Palette::BackgroundApps);
+  ctx->drawString(I18n::translate(I18n::Message::IaHintSend), KDPoint(Metric::CommonLeftMargin, k_fieldTop + k_fieldHeight + 12), KDFont::SmallFont, Palette::SecondaryText, Palette::BackgroundApps);
+  ctx->drawString(I18n::translate(I18n::Message::IaHintToolbox), KDPoint(Metric::CommonLeftMargin, k_fieldTop + k_fieldHeight + 30), KDFont::SmallFont, Palette::SecondaryText, Palette::BackgroundApps);
 }
 
 void InputController::ContentView::layoutSubviews(bool force) {
@@ -97,8 +97,8 @@ bool InputController::layoutFieldDidFinishEditing(LayoutField * layoutField, Poi
   const Family & f = familyAtIndex(m_family);
   char prompt[1024];
   snprintf(prompt, sizeof(prompt),
-           "Type de calcul : %s%s%s.\nExpression saisie sur la calculatrice (syntaxe NumWorks) : %s\n"
-           "Résous étape par étape.",
+           "Calculation type: %s%s%s.\nExpression typed on the calculator (NumWorks syntax): %s\n"
+           "Solve it step by step.",
            I18n::translate(f.name), m_option >= 0 ? " - " : "", m_option >= 0 ? I18n::translate(f.options[m_option]) : "",
            expression);
   m_answerController.ask(I18n::translate(f.name), expression, prompt);
