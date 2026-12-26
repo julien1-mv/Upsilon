@@ -46,6 +46,7 @@ MainController::MainController(Responder * parentResponder, InputEventHandlerDel
   m_externalController(this)
 #ifdef ESP32_CALC
   , m_wifiController(this, inputEventHandlerDelegate)
+  , m_themeController(this)
 #endif
 {
   for (int i = 0; i < k_numberOfSimpleChevronCells; i++) {
@@ -76,6 +77,13 @@ bool MainController::handleEvent(Ion::Events::Event event) {
       return false;
     }
 #ifdef ESP32_CALC
+    if (model()->childAtIndex(selectedRow())->label() == I18n::Message::ThemeSettings) {
+      if (event == Ion::Events::OK || event == Ion::Events::EXE || event == Ion::Events::Right) {
+        stackController()->push(&m_themeController);
+        return true;
+      }
+      return false;
+    }
     if (model()->childAtIndex(selectedRow())->label() == I18n::Message::WifiSettings) {
       if (event == Ion::Events::OK || event == Ion::Events::EXE || event == Ion::Events::Right) {
         stackController()->push(&m_wifiController);

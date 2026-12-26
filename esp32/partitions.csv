@@ -1,6 +1,10 @@
 # Name,   Type, SubType,  Offset,   Size
+# Deux programmes : « clair » (ota_0) et « sombre » (ota_1). Paramètres > Thème choisit
+# celui qui démarre (otadata). La sauvegarde des scripts (storage) est commune aux deux.
 nvs,      data, nvs,      0x9000,   0x6000
 phy_init, data, phy,      0xf000,   0x1000
-factory,  app,  factory,  0x10000,  0x600000
+clair,    app,  ota_0,    0x10000,  0x300000
+sombre,   app,  ota_1,    0x310000, 0x300000
 coredump, data, coredump, 0x610000, 0x10000
 storage,  data, fat,      0x620000, 0x200000
+otadata,  data, ota,      0x820000, 0x2000

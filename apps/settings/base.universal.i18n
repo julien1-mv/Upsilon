@@ -1,2 +1,6 @@
 UsbSetting = "USB"
 WifiSettings = "Wi-Fi"
+ThemeSettings = "Thème"
+DarkThemeSwitch = "Thème sombre"
+ThemeMissing1 = "Thème non installé :"
+ThemeMissing2 = "réinstalle depuis l'atelier"

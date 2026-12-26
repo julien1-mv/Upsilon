@@ -83,6 +83,18 @@ void sauvegarde_tick(void)
     net_post_storage_save();
 }
 
+/* Sauvegarde immédiate (avant un redémarrage) : copie faite ici, écriture par la tâche réseau. */
+void sauvegarde_forcer(void)
+{
+    if (!s_live || !s_part || s_writing) return;   // une écriture est déjà en file, avant le thème
+    if (!s_snapshot) s_snapshot = heap_caps_malloc(s_live_size, MALLOC_CAP_SPIRAM);
+    if (!s_snapshot) return;
+    memcpy(s_snapshot, s_live, s_live_size);
+    s_saved_crc = esp_rom_crc32_le(0, (const uint8_t *)s_live, s_live_size);
+    s_writing = true;
+    net_post_storage_save();
+}
+
 /* Exécuté dans la tâche réseau. */
 void sauvegarde_ecrire(void)
 {

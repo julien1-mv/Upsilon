@@ -39,6 +39,13 @@ const char * hal_wifi_ssid(void);
 /* Vrai si ce réseau est enregistré (mot de passe connu). */
 bool hal_wifi_is_saved(const char * ssid);
 
+/* ---- Thème (deux programmes en flash : clair = ota_0, sombre = ota_1) ---- */
+bool hal_theme_is_dark(void);
+/* Vrai si le programme de ce thème est bien installé. */
+bool hal_theme_available(bool dark);
+/* Sauve le stockage, choisit le programme à démarrer et redémarre. */
+void hal_theme_set_dark(bool dark);
+
 /* ---- Texte ----
  * Les polices NumWorks n'ont pas « é » tout fait mais « e » + accent combinant :
  * ces fonctions convertissent un texte UTF-8 ordinaire pour l'affichage. */

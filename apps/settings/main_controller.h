@@ -16,6 +16,7 @@
 #include "sub_menu/brightness_controller.h"
 #ifdef ESP32_CALC
 #include "sub_menu/wifi_controller.h"
+#include "sub_menu/theme_controller.h"
 #endif
 
 namespace Settings {
@@ -72,7 +73,7 @@ private:
   StackViewController * stackController() const;
   I18n::Message promptMessage() const;
   bool hasPrompt() const { return promptMessage() != I18n::Message::Default; }
-  constexpr static int k_numberOfSimpleChevronCells = 12;
+  constexpr static int k_numberOfSimpleChevronCells = 13;
   MessageTableCellWithChevronAndMessage m_cells[k_numberOfSimpleChevronCells];
   MessageTableCellWithSwitch m_popUpCell;
   SelectableTableView m_selectableTableView;
@@ -88,6 +89,7 @@ private:
   ExternalController m_externalController;
 #ifdef ESP32_CALC
   WifiController m_wifiController;
+  ThemeController m_themeController;
 #endif
 };
 

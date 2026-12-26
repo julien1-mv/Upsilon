@@ -1,0 +1,150 @@
+{
+    "name": "Calculatrice IA sombre",
+    "icons": "calc_ia_dark",
+    "colors": {
+        "PrimaryText": "f0f2f5",
+        "SecondaryText": "8e95a5",
+        "AccentText": "ffb734",
+        "ApproximateSignText": "9aa0b0",
+        "ApproximateExpressionText": "9aa0b0",
+        "Background": {
+            "Hard": "121418",
+            "Apps": "1a1d24",
+            "AppsSecondary": "232833"
+        },
+        "Toolbar": {
+            "": "1e222a",
+            "Text": "f0f2f5"
+        },
+        "ExpressionInput": {
+            "Background": "1a1d24",
+            "Border": "323846"
+        },
+        "Grid": {
+            "PrimaryLine": "343a48",
+            "SecondaryLine": "222630"
+        },
+        "Battery": {
+            "": "f0f2f5",
+            "InCharge": "ffcc7b",
+            "Low": "ff4d5a"
+        },
+        "ScrollBar": {
+            "Foreground": "6c7385",
+            "Background": "2a2f3b"
+        },
+        "Control": {
+            "": "ffb734",
+            "Enabled": "ffb734",
+            "Disabled": "555c6e"
+        },
+        "Calculation": {
+            "BackgroundOdd": "1a1d24",
+            "BackgroundEven": "15181e",
+            "EmptyBox": "2b303c",
+            "EmptyBoxNeeded": "ffb734",
+            "TrigoAndComplexForeground": "ff5c6c"
+        },
+        "Code": {
+            "Background": "16181e",
+            "BackgroundSelected": "2a303d",
+            "Text": "e6edf3",
+            "Comment": "7d8590",
+            "Number": "56d4dd",
+            "Keyword": "ff7b72",
+            "Operator": "ffa657",
+            "String": "a5d6ff",
+            "GutterViewBackground": "1e222a"
+        },
+        "Probability": {
+            "Curve": "ffb734",
+            "CellBorder": "2e3440",
+            "HistogramBar": "3b4252"
+        },
+        "Statistics": {
+            "Box": "ffb734",
+            "BoxVerticalLine": "3b4252",
+            "Selected": "ffb734",
+            "NotSelected": "3b4252"
+        },
+        "Graph": {
+            "Tangent": "9aa0b0"
+        },
+        "SubMenu": {
+            "Background": "1a1d24",
+            "Border": "2e3440",
+            "Text": "9aa0b0"
+        },
+        "Toolbox": {
+            "HeaderBackground": "252a34",
+            "HeaderText": "f0f2f5",
+            "HeaderBorder": "343a48",
+            "Background": "121418"
+        },
+        "List": {
+            "CellBackground": "1a1d24",
+            "CellBackgroundSelected": "2c3240",
+            "CellBorder": "282d38"
+        },
+        "Button": {
+            "Background": "1e222a",
+            "BackgroundSelected": "2c3240",
+            "BackgroundSelectedHighContrast": "ffb734",
+            "Border": "3b4252",
+            "RowBorder": "2e3440",
+            "BorderOut": "16181e",
+            "Shadow": "0d0f12",
+            "Text": "f0f2f5"
+        },
+        "Tab": {
+            "Background": "15181e",
+            "BackgroundSelected": "2c3240",
+            "BackgroundActive": "1e222a",
+            "BackgroundSelectedAndActive": "3b4459",
+            "Text": "9aa0b0",
+            "TextActive": "ffb734"
+        },
+        "SubTab": {
+            "Background": "1a1d24",
+            "BackgroundSelected": "2c3240",
+            "Text": "f0f2f5"
+        },
+        "Banner": {
+            "FirstBackground": "252a34",
+            "FirstBorder": "323846",
+            "FirstText": "f0f2f5",
+            "FirstVariantBackground": "1b1f27",
+            "FirstVariantBorder": "2a2f3b",
+            "FirstVariantText": "f0f2f5",
+            "SecondBackground": "323846",
+            "SecondBorder": "3b4252",
+            "SecondText": "f0f2f5"
+        },
+        "Home": {
+            "Background": "121418",
+            "CellBackground": "121418",
+            "CellBackgroundActive": "ffb734",
+            "CellText": "f0f2f5",
+            "CellTextActive": "121418",
+            "CellTextExternal": "4fd1c5",
+            "CellTextExternalActive": "121418"
+        },
+        "Atom": {
+            "Unknown": "2c3240",
+            "Text": "121418",
+            "AlkaliMetal": "d49b76",
+            "AlkaliEarthMetal": "de8f6e",
+            "Lanthanide": "8fd499",
+            "Actinide": "82c76c",
+            "TransitionMetal": "85bae0",
+            "PostTransitionMetal": "de966e",
+            "Metalloid": "d9ad64",
+            "Halogen": "759fd9",
+            "ReactiveNonmetal": "dbc069",
+            "NobleGas": "7eb5de",
+            "TableLines": "121418",
+            "Highlight": "f0f2f5",
+            "Background": "121418"
+        }
+    }
+}

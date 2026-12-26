@@ -1,6 +1,6 @@
-idf_component_register(SRCS "main.c" "hal.c" "mirror.c" "net.c" "texte.c" "sauvegarde.c"
+idf_component_register(SRCS "main.c" "hal.c" "mirror.c" "net.c" "texte.c" "sauvegarde.c" "theme.c"
                        INCLUDE_DIRS "." "../../ion/src/simulator/esp32"
-                       REQUIRES esp_lcd driver esp_timer esp_psram esp_driver_usb_serial_jtag vfs esp_wifi esp_netif esp_event nvs_flash esp_http_client esp-tls json mbedtls lwip esp_partition
+                       REQUIRES esp_lcd driver esp_timer esp_psram esp_driver_usb_serial_jtag vfs esp_wifi esp_netif esp_event nvs_flash esp_http_client esp-tls json mbedtls lwip esp_partition app_update
                        LDFRAGMENTS "linker.lf")
 # Variante de thème : EPSILON_LIB_DIR permet de lier la version sombre (output/sombre/...)
 if(DEFINED ENV{EPSILON_LIB_DIR})

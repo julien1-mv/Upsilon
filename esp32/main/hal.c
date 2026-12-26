@@ -4,6 +4,7 @@
 #include "mirror.h"
 #include "net.h"
 #include "sauvegarde.h"
+#include "theme.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
@@ -271,6 +272,7 @@ void calc_hal_init(void)
         tca_init(bus);
     }
     sauvegarde_init();
+    theme_init();
     net_init();
     ESP_LOGI(TAG, "calc_hal_init : fin (USB %s, charge %s)", hal_usb_plugged() ? "oui" : "non", hal_battery_charging() ? "oui" : "non");
 }

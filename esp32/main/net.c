@@ -7,6 +7,7 @@
 #include "hal.h"
 #include "net.h"
 #include "sauvegarde.h"
+#include "theme.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/event_groups.h"
@@ -102,7 +103,7 @@ static void remove_net(const char *ssid)
  * La tâche d'Upsilon a sa pile en PSRAM : elle ne doit jamais toucher la flash (NVS,
  * initialisation du Wi-Fi...), car la PSRAM devient inaccessible pendant ces opérations.
  * Tout passe donc par cette tâche, dont la pile est en RAM interne. */
-enum { CMD_SCAN, CMD_CONNECT, CMD_SAVE, CMD_ADD_NET, CMD_DEL_NET, CMD_AUTO, CMD_PCSCAN, CMD_AI, CMD_STORAGE };
+enum { CMD_SCAN, CMD_CONNECT, CMD_SAVE, CMD_ADD_NET, CMD_DEL_NET, CMD_AUTO, CMD_PCSCAN, CMD_AI, CMD_STORAGE, CMD_THEME };
 static void ai_run(void);
 typedef struct { int cmd; char k[8]; char v[128]; char v2[65]; } net_cmd_t;
 static void net_task(void *arg);
@@ -288,6 +289,8 @@ static void net_task(void *arg)
             for (int i = 0; i < n; i++)
                 ESP_LOGI(TAG, "SCAN %d|%d|%d|%s", found[i].rssi, found[i].secure ? 1 : 0, find_net(found[i].ssid) >= 0 ? 1 : 0, found[i].ssid);
             ESP_LOGI(TAG, "SCANFIN");
+        } else if (c.cmd == CMD_THEME) {
+            theme_appliquer(c.v[0] == '1');
         } else if (c.cmd == CMD_STORAGE) {
             sauvegarde_ecrire();
         } else if (c.cmd == CMD_AI) {
@@ -311,6 +314,7 @@ static void post2(int cmd, const char *k, const char *v, const char *v2)
 static void post(int cmd, const char *k, const char *v) { post2(cmd, k, v, NULL); }
 
 void net_post_storage_save(void) { post(CMD_STORAGE, NULL, NULL); }
+void net_post_theme(bool dark) { post(CMD_THEME, NULL, dark ? "1" : "0"); }
 
 int hal_wifi_scan(hal_wifi_network_t *out, int max)
 {
