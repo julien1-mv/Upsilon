@@ -33,6 +33,7 @@ endif
 apps_src += $(addprefix apps/,\
   alternate_empty_nested_menu_controller.cpp \
   apps_container.cpp \
+  preferences_persist.cpp \
   apps_container_launch_default.cpp:-onboarding \
   apps_container_launch_on_boarding.cpp:+onboarding \
   apps_container_prompt_beta.cpp:+beta \

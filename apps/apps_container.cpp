@@ -1,6 +1,7 @@
 #include "apps_container.h"
 #ifdef ESP32_CALC
 #include "ia/history.h"
+#include "preferences_persist.h"
 #endif
 #ifdef ESP32_CALC
 extern "C" void esp_rom_printf(const char *, ...);
@@ -232,6 +233,8 @@ bool AppsContainer::dispatchEvent(Ion::Events::Event event) {
     }
     didProcessEvent = Container::dispatchEvent(event);
 #ifdef ESP32_CALC
+    // Réglages modifiés ? On les enregistre (fichier gardé en flash avec les scripts)
+    PreferencesPersist::saveIfChanged();
     // Calculs -> IA (shift + EXE) : changement d'appli une fois l'événement terminé
     if (Ia::takeOpenIaRequest()) {
       for (int i = 0; i < numberOfApps(); i++) {
@@ -371,6 +374,10 @@ void AppsContainer::run() {
   if (GlobalPreferences::sharedGlobalPreferences()->isInExamMode()) {
     activateExamMode(GlobalPreferences::sharedGlobalPreferences()->examMode());
   }
+#ifdef ESP32_CALC
+  // Réglages enregistrés (langue, pays...) : avant la première appli
+  PreferencesPersist::load();
+#endif
   refreshPreferences();
   ESP32_TRACE("run: preferences");
 
