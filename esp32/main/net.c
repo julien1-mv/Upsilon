@@ -2,6 +2,7 @@
  * Tout ce qui prend du temps (connexion, requête HTTPS) tourne dans des tâches de fond :
  * Upsilon ne fait que lancer une action puis consulter son état. */
 #include <string.h>
+#include <strings.h>
 #include <stdio.h>
 #include "hal.h"
 #include "net.h"
@@ -155,7 +156,9 @@ static void wifi_start(void)
     esp_wifi_set_storage(WIFI_STORAGE_RAM);
     esp_wifi_set_mode(WIFI_MODE_STA);
     esp_wifi_start();
-    esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
+    // Pas d'économie d'énergie Wi-Fi : avec un partage de connexion de téléphone, la carte
+    // ratait la réponse du serveur arrivée pendant qu'elle « dormait ».
+    esp_wifi_set_ps(WIFI_PS_NONE);
     s_wifi_started = true;
 }
 
@@ -371,6 +374,12 @@ static const char *SYSTEM_PROMPT =
 
 static esp_err_t on_http(esp_http_client_event_t *ev)
 {
+    switch (ev->event_id) {   // étapes de l'échange, pour le journal
+        case HTTP_EVENT_ON_CONNECTED: ESP_LOGI(TAG, "HTTP : connecté au serveur"); break;
+        case HTTP_EVENT_HEADERS_SENT: ESP_LOGI(TAG, "HTTP : question envoyée, attente de la réponse"); break;
+        case HTTP_EVENT_ON_HEADER: if (s_resp_len == 0 && !strcasecmp(ev->header_key, "content-type")) ESP_LOGI(TAG, "HTTP : en-têtes de réponse reçus"); break;
+        default: break;
+    }
     if (ev->event_id == HTTP_EVENT_ON_DATA && s_resp) {
         int n = ev->data_len;
         if (s_resp_len + n > RESP_MAX - 1) n = RESP_MAX - 1 - s_resp_len;
@@ -413,7 +422,8 @@ static void ai_run(void)
     snprintf(url, sizeof url, "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent", s_model);
     esp_http_client_config_t cfg = { .url = url, .method = HTTP_METHOD_POST, .event_handler = on_http,
                                      .crt_bundle_attach = esp_crt_bundle_attach, .timeout_ms = 180000,
-                                     .buffer_size = 4096, .buffer_size_tx = 2048 };
+                                     .buffer_size = 4096, .buffer_size_tx = 2048,
+                                     .keep_alive_enable = true, .keep_alive_idle = 5, .keep_alive_interval = 5, .keep_alive_count = 6 };
     esp_http_client_handle_t c = esp_http_client_init(&cfg);
     esp_http_client_set_header(c, "Content-Type", "application/json");
     esp_http_client_set_header(c, "x-goog-api-key", s_key);
