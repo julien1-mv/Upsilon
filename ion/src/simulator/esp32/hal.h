@@ -3,6 +3,7 @@
 /* Interface entre Upsilon (libepsilon.a) et les pilotes ESP-IDF de la carte.
  * Ces fonctions sont implémentées dans le projet ESP-IDF (esp32/main/hal.c). */
 #include <stdint.h>
+#include <stddef.h>
 #include <stdbool.h>
 #ifdef __cplusplus
 extern "C" {
@@ -37,6 +38,13 @@ int hal_wifi_status(void);
 const char * hal_wifi_ssid(void);
 /* Vrai si ce réseau est enregistré (mot de passe connu). */
 bool hal_wifi_is_saved(const char * ssid);
+
+/* ---- Texte ----
+ * Les polices NumWorks n'ont pas « é » tout fait mais « e » + accent combinant :
+ * ces fonctions convertissent un texte UTF-8 ordinaire pour l'affichage. */
+size_t hal_text_for_display(const char * in, char * out, size_t size);
+/* Pour les textes fixes de l'interface : renvoie un tampon temporaire (8 tournants). */
+const char * hal_ui(const char * in);
 
 /* ---- IA (Gemini) ---- */
 enum { HAL_AI_IDLE = 0, HAL_AI_RUNNING = 1, HAL_AI_DONE = 2, HAL_AI_ERROR = 3 };

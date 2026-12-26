@@ -15,8 +15,8 @@ public:
   void setTexts(const char * left, const char * right);
   void drawRect(KDContext * ctx, KDRect rect) const override;
 private:
-  char m_left[40];
-  char m_right[40];
+  char m_left[64];
+  char m_right[64];
 };
 
 /* Saisie du mot de passe avec un clavier à l'écran : flèches pour choisir un caractère,

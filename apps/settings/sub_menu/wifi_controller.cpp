@@ -10,8 +10,8 @@ namespace Settings {
 /* ---------- Ligne de liste ---------- */
 
 void WifiTextCell::setTexts(const char * left, const char * right) {
-  strlcpy(m_left, left, sizeof(m_left));
-  strlcpy(m_right, right, sizeof(m_right));
+  hal_text_for_display(left, m_left, sizeof(m_left));
+  hal_text_for_display(right, m_right, sizeof(m_right));
   markRectAsDirty(bounds());
 }
 
@@ -50,7 +50,7 @@ void WifiPasswordController::ContentView::drawRect(KDContext * ctx, KDRect rect)
   ctx->fillRect(bounds(), bg);
   char line[64];
   snprintf(line, sizeof(line), "Mot de passe de « %.24s »", c->m_ssid);
-  ctx->drawString(line, KDPoint(Metric::CommonLeftMargin, 6), KDFont::SmallFont, Palette::SecondaryText, bg);
+  ctx->drawString(hal_ui(line), KDPoint(Metric::CommonLeftMargin, 6), KDFont::SmallFont, Palette::SecondaryText, bg);
   // Champ du mot de passe
   KDCoordinate fx = Metric::CommonLeftMargin, fw = w - 2 * fx;
   ctx->fillRect(KDRect(fx - 1, 25, fw + 2, 30), Palette::ListCellBorder);
@@ -84,12 +84,12 @@ void WifiPasswordController::ContentView::drawRect(KDContext * ctx, KDRect rect)
     KDRect cell(gx + a * aw, ay, aw - 2, k_cellH - 2);
     KDColor cbg = sel ? Palette::AccentText : (a == 3 ? Palette::ListCellBorder : Palette::BackgroundHard);
     ctx->fillRect(cell, cbg);
-    const char * label = a == 0 ? k_pageNames[c->m_page] : k_actionNames[a];
+    const char * label = hal_ui(a == 0 ? k_pageNames[c->m_page] : k_actionNames[a]);
     KDSize ls = KDFont::SmallFont->stringSize(label);
     ctx->drawString(label, KDPoint(cell.x() + (cell.width() - ls.width()) / 2, cell.y() + (cell.height() - ls.height()) / 2),
                     KDFont::SmallFont, sel ? KDColorWhite : Palette::PrimaryText, cbg);
   }
-  ctx->drawString("OK : taper   EXE : se connecter   retour : annuler", KDPoint(gx, ay + k_cellH + 2), KDFont::SmallFont, Palette::SecondaryText, bg);
+  ctx->drawString(hal_ui("OK : taper   EXE : se connecter   retour : annuler"), KDPoint(gx, ay + k_cellH + 2), KDFont::SmallFont, Palette::SecondaryText, bg);
 }
 
 WifiPasswordController::WifiPasswordController(Responder * parentResponder) :

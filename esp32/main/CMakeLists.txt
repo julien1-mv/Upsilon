@@ -1,4 +1,4 @@
-idf_component_register(SRCS "main.c" "hal.c" "mirror.c" "net.c"
+idf_component_register(SRCS "main.c" "hal.c" "mirror.c" "net.c" "texte.c"
                        INCLUDE_DIRS "." "../../ion/src/simulator/esp32"
                        REQUIRES esp_lcd driver esp_timer esp_psram esp_driver_usb_serial_jtag vfs esp_wifi esp_netif esp_event nvs_flash esp_http_client esp-tls json mbedtls
                        LDFRAGMENTS "linker.lf")

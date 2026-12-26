@@ -12,6 +12,7 @@ public:
   AnswerController(Responder * parentResponder);
   void ask(const char * title, const char * expression, const char * prompt);
   const char * title() override { return m_title; }
+  DisplayParameter displayParameter() override { return DisplayParameter::WantsMaximumSpace; }
   View * view() override { return &m_view; }
   void viewWillAppear() override;
   void viewDidDisappear() override;
@@ -37,7 +38,7 @@ private:
     void wrap();
     int visibleLines() const;
     constexpr static int k_maxLines = 400;
-    char m_header[80];
+    char m_header[128];
     const char * m_text;
     const char * m_lineStart[k_maxLines];
     const char * m_lineEnd[k_maxLines];

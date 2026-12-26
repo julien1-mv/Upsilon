@@ -24,7 +24,7 @@ AnswerController::ContentView::ContentView() :
 }
 
 void AnswerController::ContentView::setHeader(const char * expression) {
-  strlcpy(m_header, expression, sizeof(m_header));
+  hal_text_for_display(expression, m_header, sizeof(m_header));
 }
 
 void AnswerController::ContentView::setText(const char * text) {
@@ -97,7 +97,7 @@ void AnswerController::ContentView::drawRect(KDContext * ctx, KDRect rect) const
   if (m_waitingDots >= 0) {
     char msg[48];
     snprintf(msg, sizeof(msg), "L'IA réfléchit%.*s", m_waitingDots % 4, "...");
-    ctx->drawString(msg, KDPoint(Metric::CommonLeftMargin, k_headerHeight + 30), KDFont::LargeFont, Palette::PrimaryText, Palette::BackgroundHard);
+    ctx->drawString(hal_ui(msg), KDPoint(Metric::CommonLeftMargin, k_headerHeight + 30), KDFont::LargeFont, Palette::PrimaryText, Palette::BackgroundHard);
     return;
   }
   int n = visibleLines();
@@ -105,7 +105,8 @@ void AnswerController::ContentView::drawRect(KDContext * ctx, KDRect rect) const
     int l = m_firstLine + i;
     const char * s = m_lineStart[l];
     int len = m_lineEnd[l] - s;
-    bool result = strncmp(s, "Résultat", strlen("Résultat")) == 0;
+    const char * resultat = hal_ui("Résultat");
+    bool result = strncmp(s, resultat, strlen(resultat)) == 0;
     ctx->drawString(s, KDPoint(Metric::CommonLeftMargin, k_headerHeight + 4 + i * lh), k_font,
                     result ? Palette::AccentText : Palette::PrimaryText, Palette::BackgroundHard, len);
   }
@@ -132,13 +133,17 @@ AnswerController::AnswerController(Responder * parentResponder) :
 
 void AnswerController::ask(const char * title, const char * expression, const char * prompt) {
   strlcpy(m_title, title, sizeof(m_title));
-  m_view.setHeader(expression);
+  char header[96];
+  snprintf(header, sizeof(header), "%s : %s", title, expression);
+  m_view.setHeader(header);
   m_dots = 0;
   m_waiting = true;
   m_view.setWaiting(0);
   if (hal_ai_request(prompt) < 0) {
     m_waiting = false;
-    m_view.setText("Une question est déjà en cours, patiente un instant.");
+    static char busy[96];
+    hal_text_for_display("Une question est déjà en cours, patiente un instant.", busy, sizeof(busy));
+    m_view.setText(busy);
   }
 }
 

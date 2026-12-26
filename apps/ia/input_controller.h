@@ -13,6 +13,7 @@ public:
   InputController(Responder * parentResponder, InputEventHandlerDelegate * inputEventHandlerDelegate, LayoutFieldDelegate * appDelegate);
   void setRequest(int family, int option);
   const char * title() override;
+  DisplayParameter displayParameter() override { return DisplayParameter::DoNotShowOwnTitle; }
   View * view() override { return &m_view; }
   void didBecomeFirstResponder() override;
   bool handleEvent(Ion::Events::Event event) override;

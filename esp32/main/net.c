@@ -96,7 +96,8 @@ static void remove_net(const char *ssid)
  * La tâche d'Upsilon a sa pile en PSRAM : elle ne doit jamais toucher la flash (NVS,
  * initialisation du Wi-Fi...), car la PSRAM devient inaccessible pendant ces opérations.
  * Tout passe donc par cette tâche, dont la pile est en RAM interne. */
-enum { CMD_SCAN, CMD_CONNECT, CMD_SAVE, CMD_ADD_NET, CMD_DEL_NET, CMD_AUTO, CMD_PCSCAN };
+enum { CMD_SCAN, CMD_CONNECT, CMD_SAVE, CMD_ADD_NET, CMD_DEL_NET, CMD_AUTO, CMD_PCSCAN, CMD_AI };
+static void ai_run(void);
 typedef struct { int cmd; char k[8]; char v[128]; char v2[65]; } net_cmd_t;
 static void net_task(void *arg);
 static QueueHandle_t s_queue;
@@ -174,7 +175,7 @@ void net_init(void)
     ESP_LOGI(TAG, "réglages : %d réseau(x) Wi-Fi, clé IA %s, modèle %s", n, s_key[0] ? "présente" : "absente", s_model);
     s_queue = xQueueCreate(8, sizeof(net_cmd_t));
     s_scan_done = xSemaphoreCreateBinary();
-    xTaskCreatePinnedToCore(net_task, "net", 6144, NULL, 5, NULL, 0);
+    xTaskCreatePinnedToCore(net_task, "net", 12288, NULL, 5, NULL, 0);   // assez pour le HTTPS
 }
 
 /* Recherche brute (dans la tâche réseau). Les doublons sont retirés, l'ordre est par puissance. */
@@ -263,6 +264,8 @@ static void net_task(void *arg)
             for (int i = 0; i < n; i++)
                 ESP_LOGI(TAG, "SCAN %d|%d|%d|%s", found[i].rssi, found[i].secure ? 1 : 0, find_net(found[i].ssid) >= 0 ? 1 : 0, found[i].ssid);
             ESP_LOGI(TAG, "SCANFIN");
+        } else if (c.cmd == CMD_AI) {
+            ai_run();
         } else if (c.cmd == CMD_AUTO) {
             auto_connect();
         } else if (c.cmd == CMD_SAVE) {
@@ -368,11 +371,10 @@ static esp_err_t on_http(esp_http_client_event_t *ev)
 
 static void set_result(const char *txt)
 {
-    strncpy(s_result, txt, RESULT_MAX - 1);
-    s_result[RESULT_MAX - 1] = 0;
+    hal_text_for_display(txt, s_result, RESULT_MAX);
 }
 
-static void ai_task(void *arg)
+static void ai_run(void)
 {
     s_resp = heap_caps_malloc(RESP_MAX, MALLOC_CAP_SPIRAM);
     s_resp_len = 0;
@@ -432,13 +434,17 @@ static void ai_task(void *arg)
     }
     cJSON_Delete(r);
     if (!s_result[0]) set_result("Réponse vide du service IA.");
-    else state = HAL_AI_DONE;
+    else {
+        // Accents et signes adaptés aux polices de la calculatrice
+        char *tmp = heap_caps_malloc(RESULT_MAX, MALLOC_CAP_SPIRAM);
+        if (tmp) { memcpy(tmp, s_result, RESULT_MAX); set_result(tmp); heap_caps_free(tmp); }
+        state = HAL_AI_DONE;
+    }
 
 end:
     if (body) cJSON_free(body);
     heap_caps_free(s_resp); s_resp = NULL;
     s_ai_state = state;
-    vTaskDelete(NULL);
 }
 
 int hal_ai_request(const char *prompt)
@@ -451,9 +457,7 @@ int hal_ai_request(const char *prompt)
     if (s_status != HAL_WIFI_CONNECTED) { set_result("Pas de Wi-Fi. Connecte-toi dans Paramètres > Wi-Fi."); s_ai_state = HAL_AI_ERROR; return 0; }
     strncpy(s_prompt, prompt, 4095); s_prompt[4095] = 0;
     s_ai_state = HAL_AI_RUNNING;
-    if (xTaskCreatePinnedToCore(ai_task, "ia", 10240, NULL, 4, NULL, 0) != pdPASS) {
-        set_result("Impossible de lancer la requête."); s_ai_state = HAL_AI_ERROR;
-    }
+    post(CMD_AI, NULL, NULL);
     return 0;
 }
 

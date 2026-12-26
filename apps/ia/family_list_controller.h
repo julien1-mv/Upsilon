@@ -13,6 +13,7 @@ class FamilyListController : public ViewController, public SimpleListViewDataSou
 public:
   FamilyListController(Responder * parentResponder, InputEventHandlerDelegate * inputEventHandlerDelegate, LayoutFieldDelegate * layoutFieldDelegate);
   const char * title() override;
+  DisplayParameter displayParameter() override { return DisplayParameter::DoNotShowOwnTitle; }
   View * view() override { return &m_tableView; }
   void didBecomeFirstResponder() override;
   bool handleEvent(Ion::Events::Event event) override;
