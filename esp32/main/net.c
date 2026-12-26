@@ -402,14 +402,17 @@ static void ai_run(void)
     cJSON *pt = cJSON_CreateObject(); cJSON_AddStringToObject(pt, "text", s_prompt); cJSON_AddItemToArray(parts, pt);
     cJSON_AddItemToArray(contents, msg);
     cJSON *gen = cJSON_AddObjectToObject(root, "generationConfig");
-    cJSON_AddNumberToObject(gen, "maxOutputTokens", 4096);
+    cJSON_AddNumberToObject(gen, "maxOutputTokens", 8192);
+    // Réflexion courte : une question de calculatrice n'a pas besoin d'une longue réflexion
+    cJSON *think = cJSON_AddObjectToObject(gen, "thinkingConfig");
+    cJSON_AddStringToObject(think, "thinkingLevel", "low");
     body = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
 
     char url[192];
     snprintf(url, sizeof url, "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent", s_model);
     esp_http_client_config_t cfg = { .url = url, .method = HTTP_METHOD_POST, .event_handler = on_http,
-                                     .crt_bundle_attach = esp_crt_bundle_attach, .timeout_ms = 60000,
+                                     .crt_bundle_attach = esp_crt_bundle_attach, .timeout_ms = 180000,
                                      .buffer_size = 4096, .buffer_size_tx = 2048 };
     esp_http_client_handle_t c = esp_http_client_init(&cfg);
     esp_http_client_set_header(c, "Content-Type", "application/json");

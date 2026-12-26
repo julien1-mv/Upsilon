@@ -51,6 +51,7 @@ private:
   char m_title[40];
   bool m_waiting;
   int m_dots;
+  uint64_t m_start;
 };
 
 }

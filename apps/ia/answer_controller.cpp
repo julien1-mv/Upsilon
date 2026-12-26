@@ -3,6 +3,7 @@
 #include <escher/palette.h>
 #include <escher/timer_manager.h>
 #include <ion/unicode/utf8_decoder.h>
+#include <ion/timing.h>
 #include <string.h>
 #include <stdio.h>
 
@@ -96,7 +97,8 @@ void AnswerController::ContentView::drawRect(KDContext * ctx, KDRect rect) const
   KDCoordinate lh = k_font->glyphSize().height();
   if (m_waitingDots >= 0) {
     char msg[48];
-    snprintf(msg, sizeof(msg), "L'IA réfléchit%.*s", m_waitingDots % 4, "...");
+    // Le minuteur tourne toutes les ~300 ms : on affiche aussi les secondes écoulées
+    snprintf(msg, sizeof(msg), "L'IA réfléchit%.*s  %d s", m_waitingDots % 4, "...", m_waitingDots);
     ctx->drawString(hal_ui(msg), KDPoint(Metric::CommonLeftMargin, k_headerHeight + 30), KDFont::LargeFont, Palette::PrimaryText, Palette::BackgroundHard);
     return;
   }
@@ -137,6 +139,7 @@ void AnswerController::ask(const char * title, const char * expression, const ch
   snprintf(header, sizeof(header), "%s : %s", title, expression);
   m_view.setHeader(header);
   m_dots = 0;
+  m_start = Ion::Timing::millis();
   m_waiting = true;
   m_view.setWaiting(0);
   if (hal_ai_request(prompt) < 0) {
@@ -164,7 +167,8 @@ void AnswerController::tick() {
     m_waiting = false;
     m_view.setText(hal_ai_result());
   } else {
-    m_view.setWaiting(++m_dots);
+    int seconds = (int)((Ion::Timing::millis() - m_start) / 1000);
+    if (seconds != m_dots) { m_dots = seconds; m_view.setWaiting(seconds); }
   }
 }
 
