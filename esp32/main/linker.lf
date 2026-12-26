@@ -1,5 +1,5 @@
-# Variables statiques d'Upsilon (apps, tas Python...) en PSRAM,
-# sauf l'image de l'écran (framebuffer.o) qui reste en RAM interne
+# Variables statiques d'Upsilon (apps, tas Python, image de l'écran...) en PSRAM :
+# la RAM interne reste libre pour le Wi-Fi et le HTTPS
 [scheme:epsilon_extram]
 entries:
     bss -> extern_ram
@@ -8,5 +8,4 @@ entries:
 [mapping:epsilon]
 archive: libepsilon.a
 entries:
-    framebuffer (default)
     * (epsilon_extram)
