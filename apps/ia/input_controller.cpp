@@ -1,6 +1,8 @@
 #include "input_controller.h"
 #include "ion/src/simulator/esp32/hal.h"
 #include "families.h"
+#include "history.h"
+#include "templates.h"
 #include <apps/i18n.h>
 #include <escher/palette.h>
 #include <string.h>
@@ -35,11 +37,12 @@ void InputController::ContentView::layoutSubviews(bool force) {
   m_layoutField.setFrame(KDRect(Metric::CommonLeftMargin + 4, k_fieldTop + 4, w - 2 * Metric::CommonLeftMargin - 8, k_fieldHeight - 8), force);
 }
 
-InputController::InputController(Responder * parentResponder, InputEventHandlerDelegate * inputEventHandlerDelegate, LayoutFieldDelegate * appDelegate) :
+InputController::InputController(Responder * parentResponder, InputEventHandlerDelegate * inputEventHandlerDelegate, LayoutFieldDelegate * appDelegate, AnswerController * answerController) :
   ViewController(parentResponder),
   m_view(this, inputEventHandlerDelegate, this),
   m_appDelegate(appDelegate),
-  m_answerController(parentResponder),
+  m_answerController(answerController),
+  m_prefill{0},
   m_family(0),
   m_option(-1)
 {
@@ -49,12 +52,13 @@ Poincare::Context * InputController::context() const {
   return static_cast<Shared::ExpressionFieldDelegateApp *>(Container::activeApp())->localContext();
 }
 
-void InputController::setRequest(int family, int option) {
+void InputController::setRequest(int family, int option, const char * prefill) {
   m_family = family;
   m_option = option;
   const Family & f = familyAtIndex(family);
   m_view.setRequest(option >= 0 ? f.options[option] : f.name);
   m_view.layoutField()->clearLayout();
+  strlcpy(m_prefill, prefill ? prefill : "", sizeof(m_prefill));
 }
 
 const char * InputController::title() {
@@ -63,6 +67,11 @@ const char * InputController::title() {
 
 void InputController::didBecomeFirstResponder() {
   m_view.layoutField()->setEditing(true);
+  if (m_prefill[0]) {
+    // Question rouverte depuis l'historique ou envoyée depuis Calculs
+    m_view.layoutField()->handleEventWithText(m_prefill, false, true);
+    m_prefill[0] = 0;
+  }
   Container::activeApp()->setFirstResponder(m_view.layoutField());
 }
 
@@ -94,15 +103,16 @@ bool InputController::layoutFieldDidFinishEditing(LayoutField * layoutField, Poi
   if (n <= 0) {
     layout.serializeForParsing(expression, sizeof(expression));
   }
+  cleanSerialization(expression);
   const Family & f = familyAtIndex(m_family);
   char prompt[1024];
   snprintf(prompt, sizeof(prompt),
-           "Calculation type: %s%s%s.\nExpression typed on the calculator (NumWorks syntax): %s\n"
-           "Solve it step by step.",
-           I18n::translate(f.name), m_option >= 0 ? " - " : "", m_option >= 0 ? I18n::translate(f.options[m_option]) : "",
+           "Here is a maths question typed on the calculator (NumWorks syntax): %s\n"
+           "Work out what is asked (solve, simplify, compute...) step by step.",
            expression);
-  m_answerController.ask(I18n::translate(f.name), expression, prompt);
-  stack()->push(&m_answerController);
+  historyAdd(k_freeInputId, expression, nullptr, 0);
+  m_answerController->ask(I18n::translate(f.name), expression, prompt);
+  stack()->push(m_answerController);
   return true;
 }
 

@@ -380,6 +380,8 @@ bool hal_ai_has_key(void) { return s_key[0] != 0; }
 #define RESULT_MAX (16 * 1024)
 static volatile int s_ai_state = HAL_AI_IDLE;
 static char *s_prompt;     // en PSRAM
+static char *s_prev_answer;   // suite de conversation : réponse précédente (PSRAM)
+static char *s_followup;      // suite de conversation : nouvelle consigne, NULL pour une question neuve
 static char *s_result;     // en PSRAM : texte de la réponse ou message d'erreur
 static char *s_resp;
 static int s_resp_len;
@@ -504,6 +506,17 @@ static void ai_run(void)
     cJSON *parts = cJSON_AddArrayToObject(msg, "parts");
     cJSON *pt = cJSON_CreateObject(); cJSON_AddStringToObject(pt, "text", s_prompt); cJSON_AddItemToArray(parts, pt);
     cJSON_AddItemToArray(contents, msg);
+    if (s_followup && s_followup[0] && s_prev_answer) {
+        // Action rapide : on renvoie la question, la réponse donnée et la nouvelle consigne
+        cJSON *m2 = cJSON_CreateObject(); cJSON_AddStringToObject(m2, "role", "model");
+        cJSON *p2 = cJSON_AddArrayToObject(m2, "parts");
+        cJSON *t2 = cJSON_CreateObject(); cJSON_AddStringToObject(t2, "text", s_prev_answer); cJSON_AddItemToArray(p2, t2);
+        cJSON_AddItemToArray(contents, m2);
+        cJSON *m3 = cJSON_CreateObject(); cJSON_AddStringToObject(m3, "role", "user");
+        cJSON *p3 = cJSON_AddArrayToObject(m3, "parts");
+        cJSON *t3 = cJSON_CreateObject(); cJSON_AddStringToObject(t3, "text", s_followup); cJSON_AddItemToArray(p3, t3);
+        cJSON_AddItemToArray(contents, m3);
+    }
     cJSON *gen = cJSON_AddObjectToObject(root, "generationConfig");
     cJSON_AddNumberToObject(gen, "maxOutputTokens", 8192);
     // Réflexion courte : une question de calculatrice n'a pas besoin d'une longue réflexion
@@ -575,6 +588,24 @@ int hal_ai_request(const char *prompt)
     if (!s_key[0]) return HAL_AI_ERR_NOKEY;
     if (s_status != HAL_WIFI_CONNECTED) return HAL_AI_ERR_NOWIFI;
     strncpy(s_prompt, prompt, 4095); s_prompt[4095] = 0;
+    if (s_followup) s_followup[0] = 0;
+    s_ai_state = HAL_AI_RUNNING;
+    post(CMD_AI, NULL, NULL);
+    return 0;
+}
+
+int hal_ai_followup(const char *instruction)
+{
+    if (s_ai_state == HAL_AI_RUNNING) return HAL_AI_ERR_BUSY;
+    if (!s_prompt || !s_result || !s_prompt[0] || !s_result[0]) return HAL_AI_ERR_BUSY;
+    if (!s_key[0]) return HAL_AI_ERR_NOKEY;
+    if (s_status != HAL_WIFI_CONNECTED) return HAL_AI_ERR_NOWIFI;
+    if (!s_prev_answer) s_prev_answer = heap_caps_malloc(RESULT_MAX, MALLOC_CAP_SPIRAM);
+    if (!s_followup) s_followup = heap_caps_malloc(512, MALLOC_CAP_SPIRAM);
+    if (!s_prev_answer || !s_followup) return HAL_AI_ERR_BUSY;
+    memcpy(s_prev_answer, s_result, RESULT_MAX);
+    s_prev_answer[RESULT_MAX - 1] = 0;
+    strlcpy(s_followup, instruction, 512);
     s_ai_state = HAL_AI_RUNNING;
     post(CMD_AI, NULL, NULL);
     return 0;

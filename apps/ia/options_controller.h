@@ -3,14 +3,14 @@
 
 #include <escher.h>
 #include "families.h"
-#include "input_controller.h"
+#include "form_controller.h"
 
 namespace Ia {
 
 /* Deuxième écran : les options de la famille choisie (ordre, type...). */
 class OptionsController : public ViewController, public SimpleListViewDataSource, public SelectableTableViewDataSource {
 public:
-  OptionsController(Responder * parentResponder, InputController * inputController);
+  OptionsController(Responder * parentResponder, FormController * formController);
   void setFamily(int family);
   const char * title() override;
   View * view() override { return &m_tableView; }
@@ -26,7 +26,7 @@ private:
   constexpr static int k_maxNumberOfOptions = 6;
   SelectableTableView m_tableView;
   MessageTableCellWithChevron<> m_cells[k_maxNumberOfOptions];
-  InputController * m_inputController;
+  FormController * m_formController;
   int m_family;
 };
 

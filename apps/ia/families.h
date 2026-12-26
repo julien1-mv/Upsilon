@@ -13,8 +13,12 @@ struct Family {
   int numberOfOptions;
 };
 
-constexpr int k_numberOfFamilies = 9;
+constexpr int k_numberOfFamilies = 10;
+constexpr int k_freeInputFamily = 8;
+constexpr int k_historyFamily = 9;
 const Family & familyAtIndex(int index);
+struct TemplateDef;
+I18n::Message familyNameForTemplate(const TemplateDef * t);
 
 }
 

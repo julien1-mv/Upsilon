@@ -8,6 +8,10 @@ apps_src += $(addprefix apps/ia/,\
   options_controller.cpp \
   input_controller.cpp \
   answer_controller.cpp \
+  templates.cpp \
+  form_controller.cpp \
+  history.cpp \
+  history_controller.cpp \
 )
 
 app_images += apps/ia/ia_icon.png

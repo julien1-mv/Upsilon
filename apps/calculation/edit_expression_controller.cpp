@@ -1,4 +1,7 @@
 #include "edit_expression_controller.h"
+#ifdef ESP32_CALC
+#include "../ia/history.h"
+#endif
 #include "app.h"
 #include <ion/display.h>
 #include <poincare/preferences.h>
@@ -98,6 +101,20 @@ bool EditExpressionController::textFieldDidAbortEditing(::TextField * textField)
 }
 
 bool EditExpressionController::layoutFieldDidReceiveEvent(::LayoutField * layoutField, Ion::Events::Event event) {
+#ifdef ESP32_CALC
+  // shift + EXE : envoyer l'expression en cours à l'appli IA
+  if (event == Ion::Events::ShiftEXE && layoutField->hasText()) {
+    char buffer[160];
+    if (layoutField->layout().serializeParsedExpression(buffer, sizeof(buffer), expressionFieldDelegateApp()->localContext()) <= 0) {
+      layoutField->layout().serializeForParsing(buffer, sizeof(buffer));
+    }
+    Ia::cleanSerialization(buffer);
+    Ia::setPendingQuestion(buffer);
+    // L'appli change juste après cet événement (pas pendant : on est dans l'éditeur de Calculs)
+    Ia::requestOpenIa();
+    return true;
+  }
+#endif
   bool shouldDuplicateLastCalculation = layoutField->isEditing() && layoutField->shouldFinishEditing(event) && !layoutField->hasText();
   if (inputViewDidReceiveEvent(event, shouldDuplicateLastCalculation)) {
     return true;

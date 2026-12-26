@@ -5,6 +5,9 @@
 #include "families.h"
 #include "options_controller.h"
 #include "input_controller.h"
+#include "form_controller.h"
+#include "history_controller.h"
+#include "answer_controller.h"
 
 namespace Ia {
 
@@ -27,8 +30,12 @@ private:
   StackViewController * stack();
   SelectableTableView m_tableView;
   MessageTableCellWithChevron<> m_cells[k_numberOfFamilies];
-  OptionsController m_optionsController;
+  // L'écran de réponse est partagé (formulaires, saisie libre, historique) : construit en premier
+  AnswerController m_answerController;
   InputController m_inputController;
+  FormController m_formController;
+  OptionsController m_optionsController;
+  HistoryController m_historyController;
 };
 
 }

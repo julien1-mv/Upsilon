@@ -1,5 +1,8 @@
 #include "apps_container.h"
 #ifdef ESP32_CALC
+#include "ia/history.h"
+#endif
+#ifdef ESP32_CALC
 extern "C" void esp_rom_printf(const char *, ...);
 #define ESP32_TRACE(m) esp_rom_printf("[upsilon] %s\n", m)
 #else
@@ -228,6 +231,18 @@ bool AppsContainer::dispatchEvent(Ion::Events::Event event) {
       }
     }
     didProcessEvent = Container::dispatchEvent(event);
+#ifdef ESP32_CALC
+    // Calculs -> IA (shift + EXE) : changement d'appli une fois l'événement terminé
+    if (Ia::takeOpenIaRequest()) {
+      for (int i = 0; i < numberOfApps(); i++) {
+        App::Snapshot * snapshot = appSnapshotAtIndex(i);
+        if (snapshot->descriptor()->name() == I18n::Message::IaApp) {
+          switchTo(snapshot);
+          break;
+        }
+      }
+    }
+#endif
   }
 
   if (!didProcessEvent) {

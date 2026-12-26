@@ -2,6 +2,8 @@
 #define IA_ANSWER_CONTROLLER_H
 
 #include <escher.h>
+#include <poincare/layout.h>
+#include <apps/i18n.h>
 
 namespace Ia {
 
@@ -11,6 +13,9 @@ class AnswerController : public ViewController {
 public:
   AnswerController(Responder * parentResponder);
   void ask(const char * title, const char * expression, const char * prompt);
+  // Actions rapides (touches 1 à 4) : suite de la même question
+  void followUp(int action);
+  void copyResult();
   const char * title() override { return m_title; }
   DisplayParameter displayParameter() override { return DisplayParameter::WantsMaximumSpace; }
   View * view() override { return &m_view; }
@@ -32,6 +37,8 @@ private:
     void setHeader(const char * expression);
     void setText(const char * text, bool keepScroll = false);   // le texte doit rester valide (tampon de la couche réseau)
     void setWaiting(int dots) { m_waitingDots = dots; markRectAsDirty(bounds()); }
+    // Bas de l'écran une fois la réponse arrivée : joli résultat + actions rapides
+    void setFinished(bool finished, Poincare::Layout result, I18n::Message copyMessage);
     bool scroll(int delta);
     void drawRect(KDContext * ctx, KDRect rect) const override;
   private:
@@ -45,7 +52,12 @@ private:
     int m_numberOfLines;
     int m_firstLine;
     int m_waitingDots;
+    bool m_finished;
+    Poincare::Layout m_result;
+    I18n::Message m_copyMessage;
+    KDCoordinate bottomHeight() const;
   };
+  void finish(I18n::Message copyMessage = I18n::Message::IaCopyHint);
   ContentView m_view;
   PollTimer m_timer;
   char m_title[40];
@@ -53,6 +65,7 @@ private:
   int m_dots;
   uint64_t m_start;
   int m_shownLength;
+  char m_resultText[200];   // résultat final (pour copier)
 };
 
 }

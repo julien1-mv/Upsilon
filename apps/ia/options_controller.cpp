@@ -1,13 +1,14 @@
 #include "options_controller.h"
 #include <apps/i18n.h>
+#include "templates.h"
 #include <assert.h>
 
 namespace Ia {
 
-OptionsController::OptionsController(Responder * parentResponder, InputController * inputController) :
+OptionsController::OptionsController(Responder * parentResponder, FormController * formController) :
   ViewController(parentResponder),
   m_tableView(this, this, this),
-  m_inputController(inputController),
+  m_formController(formController),
   m_family(0)
 {
 }
@@ -40,8 +41,8 @@ void OptionsController::willDisplayCellForIndex(HighlightCell * cell, int index)
 
 bool OptionsController::handleEvent(Ion::Events::Event event) {
   if (event == Ion::Events::OK || event == Ion::Events::EXE || event == Ion::Events::Right) {
-    m_inputController->setRequest(m_family, selectedRow());
-    static_cast<StackViewController *>(parentResponder())->push(m_inputController);
+    m_formController->setTemplate(templateFor(m_family, selectedRow()), familyAtIndex(m_family).name);
+    static_cast<StackViewController *>(parentResponder())->push(m_formController);
     return true;
   }
   if (event == Ion::Events::Left) {

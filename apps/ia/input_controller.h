@@ -10,8 +10,8 @@ namespace Ia {
  * puissances, racines, boîte à outils), puis envoi à l'IA avec EXE. */
 class InputController : public ViewController, public LayoutFieldDelegate {
 public:
-  InputController(Responder * parentResponder, InputEventHandlerDelegate * inputEventHandlerDelegate, LayoutFieldDelegate * appDelegate);
-  void setRequest(int family, int option);
+  InputController(Responder * parentResponder, InputEventHandlerDelegate * inputEventHandlerDelegate, LayoutFieldDelegate * appDelegate, AnswerController * answerController);
+  void setRequest(int family, int option, const char * prefill = nullptr);
   const char * title() override;
   DisplayParameter displayParameter() override { return DisplayParameter::DoNotShowOwnTitle; }
   View * view() override { return &m_view; }
@@ -41,7 +41,8 @@ private:
   StackViewController * stack() { return static_cast<StackViewController *>(parentResponder()); }
   ContentView m_view;
   LayoutFieldDelegate * m_appDelegate;
-  AnswerController m_answerController;
+  AnswerController * m_answerController;
+  char m_prefill[160];
   int m_family;
   int m_option;
 };

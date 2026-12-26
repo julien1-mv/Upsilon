@@ -64,6 +64,8 @@ bool hal_ai_has_key(void);
 void hal_ai_set_language(const char * iso, const char * result_word);
 /* 0 si la question part ; sinon HAL_AI_ERR_* (le texte d'erreur est affiché par l'appli). */
 int hal_ai_request(const char * prompt);
+/* Suite de la dernière question (actions rapides) : la question, la réponse obtenue et cette consigne. */
+int hal_ai_followup(const char * instruction);
 int hal_ai_state(void);
 /* Longueur du texte déjà reçu (la réponse arrive au fur et à mesure). */
 int hal_ai_partial_length(void);
