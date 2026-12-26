@@ -33,7 +33,7 @@ public:
 
   // Pour la vue
   struct Segment {
-    enum class Type : uint8_t { Text, Hint, Cell } type;
+    enum class Type : uint8_t { Text, Hint, Cell, Super } type;
     const char * text;
     int length;
     int cell;
@@ -46,6 +46,7 @@ public:
   Poincare::Layout cellLayout(int c) const { return m_cellLayouts[c]; }
   bool cellShowsPlaceholder(int c) const;
   int selectedCell() const { return m_selected; }
+  int choiceOf(int c) const { return m_values.choice(c); }
   bool isEditing() const { return m_editing; }
   bool dropdownOpen() const { return m_dropdown; }
   int dropdownIndex() const { return m_dropdownIndex; }

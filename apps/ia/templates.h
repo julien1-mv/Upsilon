@@ -15,13 +15,15 @@ namespace Ia {
  *   $F / $V    texte choisi dans la case « fonction » / « variable »
  *   &a ... &q  valeur d'une case, affichée sans être modifiable ici
  *   @a ... @z  petit mot traduit (voir k_hints dans templates.cpp)
+ *   `3         petit exposant (x`3 -> x³)
+ *   %2 (début) ligne visible si le modèle de fonction choisi est le n° 2
  *   ?3 (début) ligne visible si la taille choisie (matrices) est >= 3
  *   [3 ... ]   morceau visible si la taille choisie est >= 3
  *   autre      texte affiché tel quel (police normale)
  */
 
-constexpr int k_maxCells = 17;
-constexpr int k_maxRows = 6;
+constexpr int k_maxCells = 34;
+constexpr int k_maxRows = 14;
 constexpr int k_cellTextSize = 96;
 
 enum class CellKind : uint8_t { Expression, Choice };
@@ -32,7 +34,10 @@ struct CellDef {
   bool required;                // case à remplir obligatoirement
   const char * const * choices; // pour une liste de choix
   uint8_t numberOfChoices;
+  const I18n::Message * messages;  // choix traduits (remplace choices), ou nullptr
 };
+
+const char * choiceText(const CellDef & d, int k);
 
 class FormValues {
 public:
@@ -57,6 +62,7 @@ public:
   const char * value(int cell) const;
   bool isEmpty(int cell) const;
   const char * choice(int cell) const;
+  int choiceIndex(int cell) const;
   // Équation : symbole, expression, terme « coefficient × symbole »
   void symbol(const char * s);
   void expression(const char * text, bool parenthesesIfSum = false);
@@ -64,6 +70,9 @@ public:
   void term(int coefficientCell, const char * symbol);
   // Consigne pour l'IA (en anglais : la langue de la réponse est imposée à part)
   void task(const char * format, ...);
+  // Aperçu et texte construits à la main (formulaires à modèle de fonction)
+  void setPreview(Poincare::Layout l) { m_preview = l; }
+  void setEquation(const char * text) { m_equation[0] = 0; appendText(text); }
   const char * equation() const { return m_equation; }
   const char * taskText() const { return m_task; }
   Poincare::Layout preview() const { return m_preview; }
@@ -91,6 +100,7 @@ struct TemplateDef {
   int8_t functionCell;          // case « fonction » ($F), -1 si aucune
   int8_t variableCell;          // case « variable » ($V), -1 si aucune
   int8_t sizeCell;              // case « taille » des matrices, -1 si aucune
+  int8_t modelCell;             // case « modèle de fonction », -1 si aucune
   void (*build)(Assembler & a);
 };
 

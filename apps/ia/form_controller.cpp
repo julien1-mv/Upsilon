@@ -39,7 +39,7 @@ FormController::ContentView::ContentView(FormController * controller, InputEvent
 static KDCoordinate previewHeight(const Layout & preview) {
   if (preview.isUninitialized()) return 0;
   KDCoordinate h = preview.layoutSize().height();
-  if (h > 52) return 0;   // trop haut (matrice 4×4...) : les cases suffisent
+  if (h > 90) return 0;   // trop haut (matrice 4×4...) : les cases suffisent
   return h + 12 < 30 ? 30 : h + 12;
 }
 
@@ -108,6 +108,9 @@ void FormController::ContentView::drawRow(KDContext * ctx, int row, KDCoordinate
       int len = s.length < (int)sizeof(buffer) - 1 ? s.length : (int)sizeof(buffer) - 1;
       memcpy(buffer, s.text, len); buffer[len] = 0;
       ctx->drawString(buffer, KDPoint(x, top), k_font, Palette::PrimaryText, bg);
+    } else if (s.type == Segment::Type::Super) {
+      char buffer[4] = {s.text[0], 0};
+      ctx->drawString(buffer, KDPoint(x, top), k_hintFont, Palette::PrimaryText, bg);
     } else if (s.type == Segment::Type::Hint) {
       ctx->drawString(s.text, KDPoint(x, top), k_hintFont, Palette::SecondaryText, bg);
     } else {
@@ -120,7 +123,11 @@ void FormController::ContentView::drawRow(KDContext * ctx, int row, KDCoordinate
       ctx->fillRect(KDRect(x + 1, top + 1, s.width - 2, s.height - 2), cellBg);
       Layout l = m_controller->cellLayout(c);
       bool choice = m_controller->templateDef()->cells[c].kind == CellKind::Choice;
-      if (!l.isUninitialized()) {
+      (void)l;
+      if (choice) {
+        const CellDef & cd = m_controller->templateDef()->cells[c];
+        ctx->drawString(choiceText(cd, m_controller->choiceOf(c)), KDPoint(x + 4, top + 3), k_font, Palette::PrimaryText, cellBg);
+      } else if (!l.isUninitialized()) {
         KDColor fg = m_controller->cellShowsPlaceholder(c) ? Palette::SecondaryText : Palette::PrimaryText;
         l.draw(ctx, KDPoint(x + 4, top + s.baseline - l.baseline()), fg, cellBg);
       }
@@ -189,7 +196,7 @@ void FormController::ContentView::drawRect(KDContext * ctx, KDRect rect) const {
     KDRect cr = cellRect(c);
     KDCoordinate dw = 0;
     for (int i = 0; i < d.numberOfChoices; i++) {
-      KDCoordinate sw = k_font->stringSize(d.choices[i]).width();
+      KDCoordinate sw = k_font->stringSize(choiceText(d, i)).width();
       if (sw > dw) dw = sw;
     }
     dw += 20;
@@ -204,7 +211,7 @@ void FormController::ContentView::drawRect(KDContext * ctx, KDRect rect) const {
       KDColor bg = sel ? Palette::ListCellBackgroundSelected : Palette::SubMenuBackground;
       KDRect ir(dx + 1, dy + 1 + i * k_dropdownRowHeight, dw - 2, k_dropdownRowHeight);
       ctx->fillRect(ir, bg);
-      ctx->drawString(d.choices[i], KDPoint(dx + 10, ir.y() + (k_dropdownRowHeight - k_font->glyphSize().height()) / 2),
+      ctx->drawString(choiceText(d, i), KDPoint(dx + 10, ir.y() + (k_dropdownRowHeight - k_font->glyphSize().height()) / 2),
                       k_font, sel ? Palette::AccentText : Palette::PrimaryText, bg);
     }
   }
@@ -271,7 +278,7 @@ void FormController::refreshCell(int c) {
   if (d.kind == CellKind::Choice) {
     int k = m_values.choice(c);
     if (k >= d.numberOfChoices) { k = 0; m_values.setChoice(c, 0); }
-    const char * s = d.choices[k];
+    const char * s = choiceText(d, k);
     m_cellLayouts[c] = Poincare::LayoutHelper::String(s, strlen(s), k_font);
   } else {
     const char * text = m_values.text(c);
@@ -301,13 +308,20 @@ static int sizeChoice(const TemplateDef * t, const FormValues & v) {
 bool FormController::rowIsVisible(int row) const {
   const char * s = m_template->rows[row];
   if (s[0] == '?') return sizeChoice(m_template, m_values) >= s[1] - '0';
+  if (s[0] == '%') return m_template->modelCell >= 0 && m_values.choice(m_template->modelCell) == s[1] - '0';
   return true;
+}
+
+static int cellIndex(char c) {
+  if (c >= 'a' && c <= 'z') return c - 'a';
+  if (c >= 'A' && c <= 'Z') return 26 + c - 'A';
+  return -1;
 }
 
 int FormController::rowSegments(int row, Segment * seg) const {
   const char * s = m_template->rows[row];
   int size = sizeChoice(m_template, m_values);
-  if (s[0] == '?') s += 2;
+  if (s[0] == '?' || s[0] == '%') s += 2;
   int n = 0;
   bool hidden = false;
   const char * litStart = nullptr;
@@ -327,7 +341,7 @@ int FormController::rowSegments(int row, Segment * seg) const {
     char c = *s;
     if ((c == '#' || c == '&') && s[1]) {
       flush(s);
-      int idx = s[1] - 'a';
+      int idx = cellIndex(s[1]);
       if (!hidden && idx >= 0 && idx < m_template->numberOfCells && n < k_maxSegments) {
         if (c == '#') {
           Layout l = m_cellLayouts[idx];
@@ -339,7 +353,12 @@ int FormController::rowSegments(int row, Segment * seg) const {
             b = l.baseline() + 3;
             if (b < 1) b = h / 2;
           }
-          if (m_template->cells[idx].kind == CellKind::Choice) w += k_choiceArrowWidth;
+          if (m_template->cells[idx].kind == CellKind::Choice) {
+            // liste : texte simple (les accents s'affichent bien avec drawString)
+            const char * t = choiceText(m_template->cells[idx], m_values.choice(idx));
+            w = k_font->stringSize(t).width() + 8 + k_choiceArrowWidth;
+            h = gh + 6; b = h / 2;
+          }
           seg[n++] = {Segment::Type::Cell, nullptr, 0, idx, w, h, b};
         } else {
           const char * v = m_values.text(idx);
@@ -355,10 +374,20 @@ int FormController::rowSegments(int row, Segment * seg) const {
       int idx = s[1] == 'F' ? m_template->functionCell : m_template->variableCell;
       if (idx >= 0) {
         const CellDef & d = m_template->cells[idx];
-        const char * v = d.choices[m_values.choice(idx) < d.numberOfChoices ? m_values.choice(idx) : 0];
+        const char * v = choiceText(d, m_values.choice(idx));
         addText(v, strlen(v), false);
       } else {
         addText("x", 1, false);
+      }
+      s += 2;
+      continue;
+    }
+    if (c == '`' && s[1]) {
+      // petit exposant (x³)
+      flush(s);
+      if (!hidden && n < k_maxSegments) {
+        KDCoordinate sw = k_hintFont->glyphSize().width(), sh = k_hintFont->glyphSize().height();
+        seg[n++] = {Segment::Type::Super, s + 1, 1, -1, sw, sh, (KDCoordinate)(sh + 2)};
       }
       s += 2;
       continue;
@@ -535,7 +564,7 @@ bool FormController::layoutFieldDidReceiveEvent(LayoutField * layoutField, Ion::
     const char * v = "x";
     if (m_template->variableCell >= 0) {
       const CellDef & d = m_template->cells[m_template->variableCell];
-      v = d.choices[m_values.choice(m_template->variableCell) % d.numberOfChoices];
+      v = choiceText(d, m_values.choice(m_template->variableCell));
     }
     return layoutField->handleEventWithText(v);
   }
