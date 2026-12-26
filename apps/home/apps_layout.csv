@@ -1,2 +1,2 @@
-Default,solver,atomic,sequence,regression,reader,external,settings
-HidePython,solver,atomic,sequence,regression,reader,external,settings
+Default,calculation,graph,code,statistics,probability,solver,sequence,regression,ia,rpn,atomic,reader,external,settings
+HidePython,calculation,graph,code,statistics,probability,solver,sequence,regression,ia,rpn,atomic,reader,external,settings

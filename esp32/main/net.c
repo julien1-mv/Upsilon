@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include "hal.h"
 #include "net.h"
+#include "sauvegarde.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/event_groups.h"
@@ -22,6 +23,9 @@
 #include "nvs_flash.h"
 #include "nvs.h"
 #include "cJSON.h"
+#include "esp_sntp.h"
+#include <time.h>
+#include <sys/time.h>
 
 static const char *TAG = "net";
 
@@ -32,7 +36,7 @@ typedef struct { char ssid[33]; char pass[65]; } saved_net_t;
 static saved_net_t s_nets[MAX_NETS];
 static char s_ssid[33];              // réseau en cours d'utilisation
 static char s_pass[65];
-static char s_key[128], s_model[64] = "gemini-flash-latest";
+static char s_key[128], s_model[64] = "gemini-flash-lite-latest";   // Lite : réponses quasi instantanées
 static char s_ip[16];
 
 static void nvs_get(nvs_handle_t h, const char *k, char *dst, size_t n)
@@ -98,7 +102,7 @@ static void remove_net(const char *ssid)
  * La tâche d'Upsilon a sa pile en PSRAM : elle ne doit jamais toucher la flash (NVS,
  * initialisation du Wi-Fi...), car la PSRAM devient inaccessible pendant ces opérations.
  * Tout passe donc par cette tâche, dont la pile est en RAM interne. */
-enum { CMD_SCAN, CMD_CONNECT, CMD_SAVE, CMD_ADD_NET, CMD_DEL_NET, CMD_AUTO, CMD_PCSCAN, CMD_AI };
+enum { CMD_SCAN, CMD_CONNECT, CMD_SAVE, CMD_ADD_NET, CMD_DEL_NET, CMD_AUTO, CMD_PCSCAN, CMD_AI, CMD_STORAGE };
 static void ai_run(void);
 typedef struct { int cmd; char k[8]; char v[128]; char v2[65]; } net_cmd_t;
 static void net_task(void *arg);
@@ -131,6 +135,13 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
         s_retries = 0;
         s_status = HAL_WIFI_CONNECTED;
         ESP_LOGI(TAG, "connecté à « %s »", s_ssid);
+        // Mise à l'heure automatique par Internet (une fois connecté)
+        if (!esp_sntp_enabled()) {
+            esp_sntp_setoperatingmode(SNTP_OPMODE_POLL);
+            esp_sntp_setservername(0, "pool.ntp.org");
+            esp_sntp_setservername(1, "time.google.com");
+            esp_sntp_init();
+        }
     }
 }
 
@@ -277,6 +288,8 @@ static void net_task(void *arg)
             for (int i = 0; i < n; i++)
                 ESP_LOGI(TAG, "SCAN %d|%d|%d|%s", found[i].rssi, found[i].secure ? 1 : 0, find_net(found[i].ssid) >= 0 ? 1 : 0, found[i].ssid);
             ESP_LOGI(TAG, "SCANFIN");
+        } else if (c.cmd == CMD_STORAGE) {
+            sauvegarde_ecrire();
         } else if (c.cmd == CMD_AI) {
             ai_run();
         } else if (c.cmd == CMD_AUTO) {
@@ -296,6 +309,8 @@ static void post2(int cmd, const char *k, const char *v, const char *v2)
     if (s_queue) xQueueSend(s_queue, &c, pdMS_TO_TICKS(100));
 }
 static void post(int cmd, const char *k, const char *v) { post2(cmd, k, v, NULL); }
+
+void net_post_storage_save(void) { post(CMD_STORAGE, NULL, NULL); }
 
 int hal_wifi_scan(hal_wifi_network_t *out, int max)
 {

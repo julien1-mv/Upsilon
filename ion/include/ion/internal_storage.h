@@ -16,6 +16,10 @@ class StorageDelegate;
 
 class InternalStorage {
 public:
+#ifdef ESP32_CALC
+  // Calculatrice IA : accès brut aux enregistrements pour les sauver en flash
+  char * rawBuffer() { return m_buffer; }
+#endif
   typedef uint16_t record_size_t;
 
   static constexpr char eqExtension[] = "eq";

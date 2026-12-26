@@ -3,6 +3,7 @@
 #include "hal.h"
 #include "mirror.h"
 #include "net.h"
+#include "sauvegarde.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
@@ -211,6 +212,7 @@ static uint64_t tca_state(void)
 uint64_t hal_keyboard_state(void)
 {
     if (scan_count++ == 0) ESP_LOGI(TAG, "premier scan clavier : Upsilon tourne");
+    sauvegarde_tick();
     return tca_state() | boot_button_state() | mirror_keys();   // BOOT reste un secours (court = droite, long = OK)
 }
 
@@ -268,6 +270,7 @@ void calc_hal_init(void)
         }
         tca_init(bus);
     }
+    sauvegarde_init();
     net_init();
     ESP_LOGI(TAG, "calc_hal_init : fin (USB %s, charge %s)", hal_usb_plugged() ? "oui" : "non", hal_battery_charging() ? "oui" : "non");
 }

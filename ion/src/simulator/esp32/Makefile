@@ -14,6 +14,7 @@ ion_src += $(addprefix ion/src/simulator/esp32/, \
   power.cpp \
   battery.cpp \
   usb.cpp \
+  rtc.cpp \
 )
 
 liba_src += $(addprefix liba/src/, \
@@ -25,7 +26,7 @@ ion_src += ion/src/shared/collect_registers.cpp
 
 esp32_removed += $(addprefix ion/src/simulator/shared/, \
   main.cpp clipboard.cpp display.cpp framebuffer.cpp keyboard.cpp events_keyboard.cpp \
-  events_platform.cpp events.cpp layout.cpp actions.cpp window.cpp timing.cpp console.cpp \
+  events_platform.cpp events.cpp layout.cpp actions.cpp window.cpp timing.cpp console.cpp rtc.cpp \
 )
 esp32_removed += $(addprefix ion/src/shared/dummy/, backlight.cpp power.cpp battery.cpp usb.cpp)
 

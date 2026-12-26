@@ -14,6 +14,9 @@ DateTimeController::DateTimeController(Responder * parentResponder) :
     MessageTableCellWithEditableText{this, nullptr, this},
     MessageTableCellWithEditableText{this, nullptr, this},
   }
+#ifdef ESP32_CALC
+  , m_wheelController(this)
+#endif
 {
   for (int i = 0; i < k_totalNumberOfSwitchCells; i++) {
     m_switchCells[i].setMessageFont(KDFont::LargeFont);
@@ -26,11 +29,19 @@ DateTimeController::DateTimeController(Responder * parentResponder) :
 bool DateTimeController::handleEvent(Ion::Events::Event event) {
   bool clockEnabled = Ion::RTC::mode() != Ion::RTC::Mode::Disabled;
 
+#ifdef ESP32_CALC
+  // Date et heure : réglage avec trois roues plutôt qu'en tapant le texte
+  if ((event == Ion::Events::OK || event == Ion::Events::EXE || event == Ion::Events::Right) && selectedRow() >= 1) {
+    m_wheelController.setMode(selectedRow() == 1);
+    stackController()->push(&m_wheelController);
+    return true;
+  }
+#endif
   if (event == Ion::Events::OK || event == Ion::Events::EXE || event == Ion::Events::Right) {
     if (selectedRow() == 0) {
       clockEnabled = !clockEnabled;
       if (clockEnabled) {
-        #ifndef _FXCG
+        #if !defined(_FXCG) && !defined(ESP32_CALC)
         // This doesn't apply on Casio calculators
         Container::activeApp()->displayWarning(I18n::Message::RTCWarning1, I18n::Message::RTCWarning2);
         #endif

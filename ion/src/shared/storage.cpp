@@ -16,8 +16,20 @@ uint32_t __attribute__((section("__DATA,.static_storage"))) staticStorageArea[si
 uint32_t __attribute__((section(".static_storage"))) staticStorageArea[sizeof(Storage)/sizeof(uint32_t)] = {0};
 #endif
 
+#if defined(ESP32_CALC)
+extern "C" void hal_storage_attach(char * buffer, size_t size);
+#endif
+
 Storage * Storage::sharedStorage() {
   static Storage * storage = new (staticStorageArea) Storage();
+#if defined(ESP32_CALC)
+  // Recharge les scripts et variables sauvés en flash, puis surveille les changements
+  static bool attached = false;
+  if (!attached) {
+    attached = true;
+    hal_storage_attach(storage->rawBuffer(), k_storageSize);
+  }
+#endif
   return storage;
 }
 

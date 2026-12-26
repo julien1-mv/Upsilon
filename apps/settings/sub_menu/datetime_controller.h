@@ -2,6 +2,9 @@
 #define SETTINGS_DATETIME_CONTROLLER_H
 
 #include "generic_sub_controller.h"
+#ifdef ESP32_CALC
+#include "date_wheel_controller.h"
+#endif
 
 namespace Settings {
 
@@ -23,6 +26,9 @@ private:
   MessageTableCellWithSwitch m_switchCells[k_totalNumberOfSwitchCells];
   char m_timeBuffer[9];
   char m_dateBuffer[11];
+#ifdef ESP32_CALC
+  DateWheelController m_wheelController;
+#endif
 };
 
 }

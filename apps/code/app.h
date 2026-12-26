@@ -75,7 +75,11 @@ public:
 
   VariableBoxController * variableBoxController() { return &m_variableBoxController; }
 
+#ifdef ESP32_CALC
+  static constexpr int k_pythonHeapSize = 1024 * 1024;   // calculatrice IA : 1 Mo en PSRAM (au lieu de 84 Ko)
+#else
   static constexpr int k_pythonHeapSize = 85986;
+#endif
 
 private:
   /* Python delegate:

@@ -3,3 +3,4 @@ build_qemu/
 *.bin
 sdkconfig
 sdkconfig.old
+build_sombre/
